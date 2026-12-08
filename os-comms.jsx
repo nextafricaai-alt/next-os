@@ -41,13 +41,45 @@ async function cfLoadForms() {
   }));
 }
 
+/* Discovery-style forms share the discovery_submissions table. Each form tags
+   its answers with answers.form; Sembule's original form has no tag. */
+const CF_DISCOVERY_FORMS = {
+  sembule: {
+    key: 'sembule',
+    title: 'Sembule Media — Project Discovery',
+    inboxTitle: 'Sembule Media discovery submissions',
+    notice: 'the Sembule Media discovery form',
+    desc: 'Tony’s guided discovery: company, brand, website, operations, systems, and supporting files. Progress saves on the client’s device.',
+    publicDesc: 'Tony’s guided discovery form for company, brand, website, operations, systems, and supporting files.',
+    icon: '🧭',
+    path: 'discovery/discovery.html',
+    shareLabel: 'Share discovery form',
+    pdfTitle: 'Project discovery response',
+  },
+  website: {
+    key: 'website',
+    title: 'NEXT — Website Packages',
+    inboxTitle: 'Website package submissions',
+    notice: 'the Website Packages form',
+    desc: 'Website package discovery: type of website and package, logo and brand, domain, hosting and email, pages and content, timing and budget. Progress saves on the client’s device.',
+    publicDesc: 'Website package discovery: website type and package, logo and brand, domain, hosting and email, content and budget.',
+    icon: '🌐',
+    path: 'discovery/website-packages.html',
+    printPath: 'discovery/NEXT-Website-Package-Questionnaire.pdf',
+    shareLabel: 'Share website packages form',
+    pdfTitle: 'Website package response',
+  },
+};
+const cfDiscoveryKind = submission =>
+  (submission?.form || submission?.answers?.form) === 'website-packages' ? 'website' : 'sembule';
+
 async function cfLoadDiscoveryInbox() {
   const sb = await getSb();
   const { data, error, count } = await sb.from('discovery_submissions')
-    .select('id,created_at,client_company,contact_name,contact_email,contact_phone,status', { count: 'exact' })
+    .select('id,created_at,client_company,contact_name,contact_email,contact_phone,status,form:answers->>form', { count: 'exact' })
     .order('created_at', { ascending: false })
     .limit(100);
-  if (error) throw new Error(`Could not load the Sembule discovery inbox: ${error.message}`);
+  if (error) throw new Error(`Could not load the discovery inbox: ${error.message}`);
   return { submissions: data || [], count: count ?? (data || []).length };
 }
 
@@ -189,7 +221,7 @@ async function cfExportDiscoverySubmission(submission) {
       answers: Array.isArray(section.answers) ? section.answers : [],
     }));
     cfOpenResponsePdf({
-      title: 'Project discovery response',
+      title: CF_DISCOVERY_FORMS[cfDiscoveryKind(submission)].pdfTitle,
       company: submission.client_company,
       contact: [submission.contact_name, submission.contact_email, submission.contact_phone].filter(Boolean).join(' · '),
       submittedAt: submission.created_at,
@@ -283,12 +315,13 @@ function cfAnnounceDiscoverySubmission(submission) {
   if (!submission?.id || CF_RUNTIME.discoveryNotifiedIds.has(submission.id)) return;
   CF_RUNTIME.discoveryNotifiedIds.add(submission.id);
   const client = [submission.contact_name, submission.client_company].filter(Boolean).join(' · ');
-  const message = `${client || 'A client'} submitted the Sembule Media discovery form.`;
-  cfDispatchChange({ type: 'discovery-response', submissionId: submission.id, clientName: submission.contact_name, clientCompany: submission.client_company });
+  const kind = cfDiscoveryKind(submission);
+  const message = `${client || 'A client'} submitted ${CF_DISCOVERY_FORMS[kind].notice}.`;
+  cfDispatchChange({ type: 'discovery-response', kind, submissionId: submission.id, clientName: submission.contact_name, clientCompany: submission.client_company });
   if (window.NEXT_OS?.notify) {
     window.NEXT_OS.notify({
       severity: 'success',
-      title: 'New discovery submission',
+      title: kind === 'website' ? 'New website package submission' : 'New discovery submission',
       body: message,
       source: 'Communications',
       actionUrl: 'os://comms',
@@ -684,7 +717,7 @@ const ShareModal = ({ form, onClose }) => {
   const [copied, setCopied] = React.useState(false);
   const baseUrl = window.location.origin + window.location.pathname.replace(/[^/]*$/, '');
   const shareUrl = form.isDiscovery
-    ? `${baseUrl}discovery/discovery.html`
+    ? `${baseUrl}${form.path || 'discovery/discovery.html'}`
     : `${baseUrl}client-form.html?id=${form.id}`;
 
   const copy = () => {
@@ -831,7 +864,7 @@ const ResponsesModal = ({ form, onClose }) => {
 };
 
 /* ─── Sembule discovery inbox ─── */
-const DiscoveryFormCard = ({ count, ready, error, onShare, onView }) => {
+const DiscoveryFormCard = ({ def = CF_DISCOVERY_FORMS.sembule, count, ready, error, onShare, onView }) => {
   const s = {
     card: { background: C.elevated, border: `1px solid ${C.border}`, borderRadius: 12, padding: '20px 22px', display: 'flex', alignItems: 'flex-start', gap: 16 },
     icon: { width: 44, height: 44, borderRadius: 10, background: 'rgba(0,252,143,0.08)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 22, flexShrink: 0 },
@@ -844,28 +877,29 @@ const DiscoveryFormCard = ({ count, ready, error, onShare, onView }) => {
   };
   return (
     <div style={s.card} className="project-card">
-      <div style={s.icon}>🧭</div>
+      <div style={s.icon}>{def.icon}</div>
       <div style={{ flex: 1, minWidth: 0 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 6 }}>
-          <div style={s.title}>Sembule Media — Project Discovery</div>
+          <div style={s.title}>{def.title}</div>
           {ready ? <StatusBadge status="active" /> : <span style={{ fontSize: 10, fontWeight: 600, color: '#ffcc66', border: '1px solid rgba(255,204,102,0.3)', borderRadius: 6, padding: '3px 8px' }}>Setup required</span>}
         </div>
-        <div style={s.desc}>Tony’s guided discovery: company, brand, website, operations, systems, and supporting files. Progress saves on the client’s device.</div>
+        <div style={s.desc}>{def.desc}</div>
         <div style={s.meta}>
           <span style={s.metaItem}>Multi-section · file uploads · save and resume</span>
           <span style={s.metaItem}>{count} submission{count !== 1 ? 's' : ''}</span>
         </div>
         {error && <div role="status" style={{ ...s.desc, color: C.warn || '#ffcc66', marginTop: 8, marginBottom: 0 }}>Submission inbox setup required: {error}</div>}
         <div style={s.actionRow}>
-          <button style={s.btn(true)} disabled={!ready} onClick={onShare}>🔗 Share discovery form</button>
+          <button style={s.btn(true)} disabled={!ready} onClick={onShare}>🔗 {def.shareLabel}</button>
           <button style={s.btn(false)} disabled={!ready} onClick={onView}>📥 View submissions</button>
+          {def.printPath && <button style={{ ...s.btn(false), cursor: 'pointer', opacity: 1 }} onClick={() => window.open(window.location.origin + window.location.pathname.replace(/[^/]*$/, '') + def.printPath, '_blank', 'noopener')}>🖨 Printable PDF</button>}
         </div>
       </div>
     </div>
   );
 };
 
-const DiscoveryInboxModal = ({ submissions, count, selected, error, onSelect, onDownload, onClose }) => {
+const DiscoveryInboxModal = ({ def = CF_DISCOVERY_FORMS.sembule, submissions, count, selected, error, onSelect, onDownload, onClose }) => {
   const [downloadError, setDownloadError] = React.useState('');
   const [exportError, setExportError] = React.useState('');
   const [exporting, setExporting] = React.useState(false);
@@ -911,7 +945,7 @@ const DiscoveryInboxModal = ({ submissions, count, selected, error, onSelect, on
     <div style={s.overlay} onClick={event => event.target === event.currentTarget && onClose()}>
       <div style={s.modal}>
         <div style={s.header}>
-          <div><div style={{ fontFamily: 'var(--font-display)', fontSize: 20, fontWeight: 700 }}>Sembule Media discovery submissions</div><div style={{ color: C.textTer, fontSize: 12, marginTop: 4 }}>{count} total · newest first</div></div>
+          <div><div style={{ fontFamily: 'var(--font-display)', fontSize: 20, fontWeight: 700 }}>{def.inboxTitle}</div><div style={{ color: C.textTer, fontSize: 12, marginTop: 4 }}>{count} total · newest first</div></div>
           <button style={{ background: 'none', border: 'none', color: C.textTer, fontSize: 20, cursor: 'pointer' }} onClick={onClose}>✕</button>
         </div>
         {error ? <div role="alert" style={{ padding: 20, color: '#ff9b9b' }}>{error}</div> : (
@@ -1089,20 +1123,21 @@ const PublicClientFormsPanel = () => {
       </div>
 
       <div style={{ display: 'grid', gap: 12 }}>
-        <div style={card}>
+        {Object.values(CF_DISCOVERY_FORMS).map(def => <div key={def.key} style={card}>
           <div style={{ display: 'flex', gap: 14, alignItems: 'flex-start' }}>
-            <div style={{ width: 42, height: 42, borderRadius: 10, background: 'rgba(0,252,143,0.08)', display: 'grid', placeItems: 'center', fontSize: 21, flexShrink: 0 }}>🧭</div>
+            <div style={{ width: 42, height: 42, borderRadius: 10, background: 'rgba(0,252,143,0.08)', display: 'grid', placeItems: 'center', fontSize: 21, flexShrink: 0 }}>{def.icon}</div>
             <div style={{ flex: 1 }}>
-              <div style={{ fontSize: 15, fontWeight: 600, color: C.textPrim }}>Sembule Media — Project Discovery</div>
-              <div style={{ fontSize: 12, color: C.textTer, lineHeight: 1.55, margin: '5px 0 12px' }}>Tony’s guided discovery form for company, brand, website, operations, systems, and supporting files.</div>
-              <button style={button} onClick={() => setSharing({ id: 'sembule-discovery', title: 'Sembule Media — Project Discovery', isDiscovery: true })}>🔗 Share discovery form</button>
+              <div style={{ fontSize: 15, fontWeight: 600, color: C.textPrim }}>{def.title}</div>
+              <div style={{ fontSize: 12, color: C.textTer, lineHeight: 1.55, margin: '5px 0 12px' }}>{def.publicDesc}</div>
+              <button style={button} onClick={() => setSharing({ id: `${def.key}-discovery`, title: def.title, isDiscovery: true, path: def.path })}>🔗 {def.shareLabel}</button>
+              {def.printPath && <button style={{ ...button, marginLeft: 8 }} onClick={() => window.open(window.location.origin + window.location.pathname.replace(/[^/]*$/, '') + def.printPath, '_blank', 'noopener')}>🖨 Printable PDF</button>}
             </div>
           </div>
-        </div>
+        </div>)}
 
         {loading && <div style={{ ...card, color: C.textTer, fontSize: 13 }}>Loading active client forms…</div>}
         {loadError && <div role="alert" style={{ ...card, color: '#ff9b9b', fontSize: 13 }}>Could not load other client forms: {loadError}</div>}
-        {!loading && !loadError && forms.length === 0 && <div style={{ ...card, color: C.textTer, fontSize: 13 }}>No other active forms yet. The discovery form above is ready to share.</div>}
+        {!loading && !loadError && forms.length === 0 && <div style={{ ...card, color: C.textTer, fontSize: 13 }}>No other active forms yet. The forms above are ready to share.</div>}
         {forms.map(form => (
           <div key={form.id} style={card}>
             <div style={{ fontSize: 15, fontWeight: 600, color: C.textPrim }}>{form.title}</div>
@@ -1135,7 +1170,7 @@ const CommsPage = ({ onNavigate, embedded = false }) => {
   const [building, setBuilding] = React.useState(null);    // null | 'new' | form object (edit)
   const [sharing, setSharing] = React.useState(null);      // form to share
   const [viewing, setViewing] = React.useState(null);      // form whose responses to view
-  const [discoveryInboxOpen, setDiscoveryInboxOpen] = React.useState(false);
+  const [discoveryInboxOpen, setDiscoveryInboxOpen] = React.useState(null); // null | 'sembule' | 'website'
   const [discoverySelected, setDiscoverySelected] = React.useState(null);
   const [activity, setActivity] = React.useState([]);
   const [search, setSearch] = React.useState('');
@@ -1212,7 +1247,7 @@ const CommsPage = ({ onNavigate, embedded = false }) => {
         setActivity(items => [{
           id: detail.submissionId,
           icon: '🧭', ts: new Date().toISOString(),
-          text: `${who || 'A client'} submitted the Sembule Media discovery form.`,
+          text: `${who || 'A client'} submitted ${CF_DISCOVERY_FORMS[detail.kind || 'sembule'].notice}.`,
         }, ...items.filter(item => item.id !== detail.submissionId)].slice(0, 20));
       }
       if (detail.type === 'refresh') {
@@ -1279,10 +1314,14 @@ const CommsPage = ({ onNavigate, embedded = false }) => {
     setViewing(form);
   };
 
-  const handleViewDiscovery = async () => {
-    setDiscoveryInboxOpen(true);
+  const discoveryByKind = kind => discoverySubmissions.filter(item => cfDiscoveryKind(item) === kind);
+  const sembuleSubmissions = discoveryByKind('sembule');
+  const websiteSubmissions = discoveryByKind('website');
+
+  const handleViewDiscovery = async (kind = 'sembule') => {
+    setDiscoveryInboxOpen(kind);
     setDiscoverySelected(null);
-    const first = discoverySubmissions[0];
+    const first = discoveryByKind(kind)[0];
     if (!first) return;
     try { setDiscoverySelected(await cfLoadDiscoverySubmission(first.id)); }
     catch (error) { setDiscoveryError(error.message || 'Could not open the discovery submission.'); }
@@ -1313,9 +1352,11 @@ const CommsPage = ({ onNavigate, embedded = false }) => {
 
   const discoveryMatches = (filter === 'all' || filter === 'active') &&
     (!search || 'Sembule Media Project Discovery'.toLowerCase().includes(search.toLowerCase()));
+  const websiteMatches = (filter === 'all' || filter === 'active') &&
+    (!search || 'NEXT Website Packages'.toLowerCase().includes(search.toLowerCase()));
 
   const totalResponses = forms.reduce((s, f) => s + (f.responses || []).length, 0) + discoveryCount;
-  const activeForms = forms.filter(f => f.status === 'active').length + (discoveryError ? 0 : 1);
+  const activeForms = forms.filter(f => f.status === 'active').length + (discoveryError ? 0 : 2);
   const newResponses = forms.reduce((s, f) => s + (f.responses || []).filter(r => !r.seen).length, 0);
 
   const s = {
@@ -1410,7 +1451,7 @@ const CommsPage = ({ onNavigate, embedded = false }) => {
       {/* KPI row */}
       <div style={s.kpiRow}>
         <div style={s.kpiCard}>
-          <div style={s.kpiVal}>{forms.length + 1}</div>
+          <div style={s.kpiVal}>{forms.length + 2}</div>
           <div style={s.kpiLbl}>Total Forms</div>
         </div>
         <div style={{ ...s.kpiCard, borderColor: activeForms > 0 ? 'rgba(0,252,143,0.2)' : C.border }}>
@@ -1448,20 +1489,29 @@ const CommsPage = ({ onNavigate, embedded = false }) => {
           <div style={s.grid}>
             {loading ? (
               <div style={s.empty}>Loading forms and responses…</div>
-            ) : filtered.length === 0 && !discoveryMatches ? (
+            ) : filtered.length === 0 && !discoveryMatches && !websiteMatches ? (
               <div style={s.empty}>
                 <div style={{ fontSize: 36, marginBottom: 12 }}>📋</div>
-                {forms.length === 0 && !discoveryMatches
+                {forms.length === 0 && !discoveryMatches && !websiteMatches
                   ? <>No forms yet. Click <strong>+ New Form</strong> to create your first client form.</>
                   : 'No forms match your filter.'}
               </div>
             ) : <>
-              {discoveryMatches && <DiscoveryFormCard
-                count={discoveryCount}
+              {websiteMatches && <DiscoveryFormCard
+                def={CF_DISCOVERY_FORMS.website}
+                count={websiteSubmissions.length}
                 ready={!discoveryLoading && !discoveryError}
                 error={discoveryError}
-                onShare={() => setSharing({ id: 'sembule-discovery', title: 'Sembule Media — Project Discovery', isDiscovery: true })}
-                onView={handleViewDiscovery}
+                onShare={() => setSharing({ id: 'website-discovery', title: CF_DISCOVERY_FORMS.website.title, isDiscovery: true, path: CF_DISCOVERY_FORMS.website.path })}
+                onView={() => handleViewDiscovery('website')}
+              />}
+              {discoveryMatches && <DiscoveryFormCard
+                def={CF_DISCOVERY_FORMS.sembule}
+                count={sembuleSubmissions.length}
+                ready={!discoveryLoading && !discoveryError}
+                error={discoveryError}
+                onShare={() => setSharing({ id: 'sembule-discovery', title: CF_DISCOVERY_FORMS.sembule.title, isDiscovery: true, path: CF_DISCOVERY_FORMS.sembule.path })}
+                onView={() => handleViewDiscovery('sembule')}
               />}
               {filtered.map(form => (
                 <FormCard
@@ -1515,13 +1565,14 @@ const CommsPage = ({ onNavigate, embedded = false }) => {
       {sharing && <ShareModal form={sharing} onClose={() => setSharing(null)} />}
       {viewing && <ResponsesModal form={viewing} onClose={() => setViewing(null)} />}
       {discoveryInboxOpen && <DiscoveryInboxModal
-        submissions={discoverySubmissions}
-        count={discoveryCount}
+        def={CF_DISCOVERY_FORMS[discoveryInboxOpen]}
+        submissions={discoveryByKind(discoveryInboxOpen)}
+        count={discoveryByKind(discoveryInboxOpen).length}
         selected={discoverySelected}
         error={discoveryError}
         onSelect={handleSelectDiscovery}
         onDownload={cfDownloadDiscoveryFile}
-        onClose={() => setDiscoveryInboxOpen(false)}
+        onClose={() => setDiscoveryInboxOpen(null)}
       />}
     </div>
   );
