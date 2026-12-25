@@ -2,7 +2,10 @@
 // fees, overpayments, login problems and missed roll call; saves them; fixes
 // only after the head approves; teachers can't see or fix; re-check closes
 // what is gone and never re-opens a dismissed alert.
-const NOW = Date.now();
+// Fixed clock (a Saturday): the roll-call alert only appears on weekdays after
+// 10:00 Kampala time, so the real clock made this test pass or fail by the hour.
+const RealDate = Date; const NOW = RealDate.parse('2026-10-24T09:00:00Z');
+globalThis.Date = class extends RealDate { constructor(...a) { if (a.length) super(...a); else super(NOW); } static now() { return NOW; } };
 const day = n => new Date(NOW - n * 86400000).toISOString();
 const DB = {
   tenants: [{ id: 'kl', head_email: 'head@kl.ug' }],
