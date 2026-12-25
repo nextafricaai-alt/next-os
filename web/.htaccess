@@ -22,6 +22,17 @@ RewriteRule ^school/([A-Za-z0-9_-]+)/?$ prototypes/schools/peak-primary/index.bu
   </IfModule>
 </FilesMatch>
 
+# Client handover page: private, never stored, never indexed, only framed by NEXT OS itself (preview).
+<FilesMatch "^handover\.(html|js)$">
+  <IfModule mod_headers.c>
+    Header set Cache-Control "no-store"
+    Header set Referrer-Policy "no-referrer"
+    Header set X-Robots-Tag "noindex, nofollow, noarchive"
+    Header set X-Content-Type-Options "nosniff"
+    Header set X-Frame-Options "SAMEORIGIN"
+  </IfModule>
+</FilesMatch>
+
 # Tell LiteSpeed not to full-page-cache the HTML.
 <IfModule LiteSpeed>
   RewriteEngine On

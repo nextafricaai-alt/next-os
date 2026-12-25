@@ -89,6 +89,7 @@ self.addEventListener('fetch', function (e) {
   var url;
   try { url = new URL(req.url); } catch (x) { return; }
   if (url.protocol !== 'https:' && url.protocol !== 'http:') return;
+  if (url.origin === self.location.origin && /^\/handover\./.test(url.pathname)) return; // client handover pages: never cached
   if (isData(url)) return;                      // never cache school data
   if (req.mode === 'navigate') { e.respondWith(networkFirstPage(req)); return; }
   if (isVersioned(url)) { e.respondWith(cacheFirst(req)); return; }

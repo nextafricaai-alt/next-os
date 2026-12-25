@@ -1,0 +1,66 @@
+staff list, no sign-in (warn mode)                401 Please sign in to NEXT OS.
+staff list, bad sign-in                           401 Your sign-in has expired. Please sign in again.
+staff list, school head                           403 This account is not allowed to manage handover packages.
+staff list, operator email not confirmed          403 This account is not allowed to manage handover packages.
+staff get, no sign-in                             401
+staff save, no sign-in                            401
+staff issue, no sign-in                           401
+staff reveal, no sign-in                          401
+staff revoke, no sign-in                          401
+staff unlock, no sign-in                          401
+staff events, no sign-in                          401
+operator, HANDOVER_KEY missing                    503 Handover packages are not set up yet: the HANDOVER_KEY secret is missing or invalid on the Worker.
+operator, HANDOVER_KEY too short                  503 Handover packages are not set up yet: the HANDOVER_KEY secret is missing or invalid on the Worker.
+GET is refused                                    405 Use POST.
+no client name                                    400 Enter the client name.
+javascript: link                                  400 The link for “X” must start with https://
+service-role key in password                      service-key
+service-role key in note                          service-key
+new-style secret key                              service-key
+NEXT login needs a second yes                     confirm-next-login
+create                                            200 ok
+staff get: password not included                  {"items":[["Hosting",true],["Database",false]],"leaked":false}
+edit, keep password                               200 ok
+edit from an old copy                             409 Someone else changed this package. Close it, open it again and redo your change.
+staff reveal                                      true
+nothing readable in the database                  true
+link shape                                        true
+passcode shape                                    true
+link and passcode are not stored                  true
+link without passcode                             400 [format] The passcode has 10 letters and numbers. Please check it and try again.
+unknown link                                      404 [unavailable] This link is not available. It may have been replaced or have expired. Please contact NEXT for a new one.
+wrong passcode                                    401 [wrong] That passcode is not right. 4 tries left.
+right passcode (typed loosely)                    200 ok
+client page data                                  {"d":{"client_name":"Dummy Client","title":"Website","note":"Dummy private note"},"items":[["Hosting",true],["Database",false]],"leaked":false}
+headers                                           no-store | no-referrer | noindex, nofollow, noarchive
+client reveal                                     true
+reveal, item without password                     404 There is no password saved for this item.
+reveal, no session                                401 [signed-out] For your safety this page has locked again. Please enter your passcode.
+reveal, changed session                           401 [signed-out] For your safety this page has locked again. Please enter your passcode.
+reveal, item of another client                    404 There is no password saved for this item.
+reveal is refused when it cannot be logged        500 false
+reveal after 31 minutes                           signed-out
+5 wrong tries, round 1                            wrong wrong wrong wrong locked
+  right passcode while locked                     locked
+5 wrong tries, round 2                            wrong wrong wrong wrong locked
+  right passcode while locked                     locked
+5 wrong tries, round 3                            wrong wrong wrong wrong frozen
+  right passcode while locked                     frozen
+still frozen later                                423 [frozen] This page has been locked after too many wrong passcodes. Please contact NEXT to unlock it.
+staff unlock, right passcode                      200 ok
+20 wrong tries at once: checked / refused         5 / 15
+new passcode only                                 passcode
+  old passcode                                    wrong
+  page opened before                              unavailable
+  new passcode                                    200 ok
+new link: old link                                unavailable
+new link: new link                                200 ok
+expired: open                                     unavailable
+expired: page already open                        unavailable
+expired: cannot issue                             400 This package has expired. Change its expiry date first.
+expiry removed                                    200 ok
+revoked: open                                     unavailable
+revoked: page already open                        unavailable
+share again gives both                            true
+access history                                    created* edited* revealed* new_link_and_passcode* wrong_passcode opened revealed locked frozen unlocked* new_passcode* new_link* revoked*
+nothing private in the logs                       true

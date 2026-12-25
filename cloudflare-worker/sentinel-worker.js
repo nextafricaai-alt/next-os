@@ -3,6 +3,7 @@ import { handleParentChildren, handleParentOtpSend, handleParentOtpVerify, kvBum
 import { deliverPush, deliverPushByStudent, handleParentNotify, handlePushDebug, handlePushNotify, handlePushSubscribe, handlePushTest } from './src/push.mjs';
 import { sbCount, sbFetch, sbHeaders, sbWrite } from './src/supabase.mjs';
 import { useSupabaseEnv } from './src/sb-key.mjs';
+import { handleHandover } from './src/handover.mjs';
 import { handleNiaDismiss, handleNiaFindings, handleNiaFix, niaRunAll } from './src/nia.mjs';
 import { staffAccounts, staffCreate, staffResetPassword, staffSetActive, staffSetRole } from './src/accounts.mjs';
 import { enc, handleTransportLive, handleTransportMark, handleTransportMarkArrived, handleTransportPing, handleTransportSetStop, handleTransportSettingsSave, handleTransportStudentRemove, handleTransportStudentSave, handleTransportTripEnd, handleTransportTripStart, handleTransportTrips, handleTransportVanDelete, handleTransportVanSave } from './src/transport.mjs';
@@ -193,6 +194,8 @@ export default {
     if (request.method === 'OPTIONS') {
       return new Response(null, { status: 204, headers: cors });
     }
+    // Handover packages do their own, always-enforced checks (src/handover.mjs).
+    if (url.pathname.startsWith('/handover/')) return handleHandover(request, env, url, cors);
     // Auth gate for school-data routes (audit C3). Returns a Response only
     // when AUTH_MODE = "enforce" and the caller is not allowed.
     const gated = await authGate(request, env, url, cors);

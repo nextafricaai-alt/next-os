@@ -1155,8 +1155,333 @@ const PublicClientFormsPanel = () => {
   );
 };
 
+/* ─── Handover packages ───
+   What NEXT built for a client, shared by private link + separate passcode.
+   All data goes through the NEXT Worker (cloudflare-worker/src/handover.mjs),
+   which encrypts it. Passwords and passcodes stay in this component's memory:
+   never put them in localStorage, URLs, logs or notifications. */
+const HO_KINDS = {
+  supabase: { label: 'Supabase', icon: '🗄' }, github: { label: 'GitHub', icon: '⌥' }, hosting: { label: 'Hosting', icon: '☁' },
+  domain: { label: 'Domain', icon: '🌐' }, other: { label: 'Other service', icon: '⚙' }, link: { label: 'Useful link', icon: '🔗' }, note: { label: 'Note', icon: '📝' },
+};
+const HO_ACCESS = {
+  '': 'Not an account', transferred: 'Ownership transferred to client', invited: 'Client invited with their own login', password: 'Password shared',
+};
+const HO_EVENTS = {
+  created: 'Package created', edited: 'Package edited', new_link: 'New link made', new_passcode: 'New passcode made', new_link_and_passcode: 'New link and passcode made',
+  revoked: 'Link revoked', unlocked: 'Page unlocked by staff', opened: 'Opened with the right passcode', wrong_passcode: 'Wrong passcode', locked: 'Locked for 15 minutes', frozen: 'Frozen after repeated wrong passcodes', revealed: 'Password viewed or copied',
+};
+
+async function hoCall(route, body) {
+  const sb = await getSb();
+  const { data } = await sb.auth.getSession();
+  const base = window.NEXT_OS_SENTINEL_ENDPOINT || 'https://nextos-sentinel.nextafricaai.workers.dev';
+  let res, out = {};
+  try {
+    res = await fetch(base + '/handover/staff/' + route, {
+      method: 'POST', cache: 'no-store',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + (data?.session?.access_token || '') },
+      body: JSON.stringify(body || {}),
+    });
+    out = await res.json();
+  } catch (e) { throw new Error('Could not reach the NEXT server. Check your connection and try again.'); }
+  // Before the Worker is updated, this address answers without "ok".
+  if (!res.ok || out.ok !== true) throw Object.assign(new Error(out.error || 'Handover packages are not switched on yet on the NEXT server.'), { state: out.state });
+  return out;
+}
+
+function hoStatus(p) {
+  if (p.status === 'draft') return { label: 'Draft', color: C.textTer };
+  if (p.status === 'revoked') return { label: 'Revoked', color: C.danger };
+  if (p.expires_at && Date.parse(p.expires_at) <= Date.now()) return { label: 'Expired', color: C.gold };
+  if (p.frozen) return { label: 'Frozen: wrong passcodes', color: C.danger };
+  if (p.locked_until && Date.parse(p.locked_until) > Date.now()) return { label: 'Locked for a few minutes', color: C.gold };
+  return { label: 'Active', color: C.mint };
+}
+const hoDate = v => v ? new Date(v).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : '';
+const hoDay = v => { if (!v) return ''; const d = new Date(v); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+
+const hoS = {
+  card: { background: C.elevated, border: `1px solid ${C.border}`, borderRadius: 12, padding: '18px 20px' },
+  btn: { background: 'rgba(0,252,143,0.1)', border: '1px solid rgba(0,252,143,0.3)', color: C.mint, borderRadius: 8, padding: '9px 14px', cursor: 'pointer', fontSize: 12.5, fontWeight: 600 },
+  plain: { background: 'transparent', border: `1px solid ${C.borderDef}`, color: C.textSec, borderRadius: 8, padding: '9px 14px', cursor: 'pointer', fontSize: 12.5 },
+  main: { background: C.mint, color: '#060012', border: 'none', borderRadius: 10, padding: '11px 20px', cursor: 'pointer', fontSize: 14, fontWeight: 700 },
+  input: { width: '100%', boxSizing: 'border-box', background: C.surface, border: `1px solid ${C.borderDef}`, borderRadius: 8, color: C.textPrim, fontFamily: 'var(--font-body)', fontSize: 14, padding: '9px 11px' },
+  label: { display: 'block', fontSize: 12, color: C.textSec, marginBottom: 5 },
+  grid: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 220px), 1fr))', gap: 12 },
+  error: { padding: '11px 14px', margin: '12px 0', color: '#ff9b9b', background: 'rgba(255,71,87,0.1)', border: '1px solid rgba(255,71,87,0.25)', borderRadius: 9, fontSize: 13 },
+  warn: { padding: '11px 14px', margin: '12px 0', color: C.gold, background: 'rgba(255,180,0,0.08)', border: '1px solid rgba(255,180,0,0.25)', borderRadius: 9, fontSize: 13, lineHeight: 1.55 },
+  title: { fontFamily: 'var(--font-display)', fontSize: 25, fontWeight: 800, color: C.textPrim },
+  row: { display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' },
+};
+
+const HoField = ({ label, children }) => <label style={{ display: 'block' }}><span style={hoS.label}>{label}</span>{children}</label>;
+
+const HoCopy = ({ text, label }) => {
+  const [done, setDone] = React.useState('');
+  return <button type="button" style={hoS.btn} onClick={() => navigator.clipboard.writeText(text).then(() => setDone('✓ Copied'), () => setDone('Select and copy it by hand')).then(() => setTimeout(() => setDone(''), 2500))}>{done || label}</button>;
+};
+
+const HoModal = ({ title, onClose, wide, children }) => (
+  <div role="dialog" aria-modal="true" aria-label={title} style={{ position: 'fixed', inset: 0, zIndex: 1001, background: 'rgba(6,0,18,0.85)', backdropFilter: 'blur(6px)', display: 'flex', alignItems: 'flex-start', justifyContent: 'center', padding: '4vh 14px', overflowY: 'auto' }}>
+    <div style={{ background: C.elevated, border: `1px solid ${C.borderDef}`, borderRadius: 16, width: '100%', maxWidth: wide ? 760 : 560, padding: 24, boxSizing: 'border-box' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, marginBottom: 14 }}>
+        <div style={{ ...hoS.title, fontSize: 21 }}>{title}</div>
+        <button type="button" aria-label="Close" style={{ ...hoS.plain, border: 'none', fontSize: 17 }} onClick={onClose}>✕</button>
+      </div>
+      {children}
+    </div>
+  </div>
+);
+
+/* Shown once, right after a link or passcode is made. */
+const HoShare = ({ pkg, share, onClose }) => {
+  const box = { background: C.surface, border: `1px solid ${C.borderDef}`, borderRadius: 10, padding: '12px 14px', fontFamily: 'var(--font-mono)', wordBreak: 'break-all', userSelect: 'all', margin: '8px 0 10px' };
+  const message = share.link ? `Hello ${pkg.client_name}, here is your private handover page from NEXT. It has everything about what we built for you:\n\n${share.link}\n\nWe will send your passcode separately. Please keep both safe.` : '';
+  return (
+    <HoModal title={`Share with ${pkg.client_name}`} onClose={onClose}>
+      <div style={hoS.warn}>Copy {share.link && share.passcode ? 'both' : 'it'} now: for safety this is shown only once. Send the link and the passcode in <strong>different places</strong>, for example the link by email and the passcode by WhatsApp or a call.</div>
+      {share.link && <div style={{ marginBottom: 20 }}>
+        <div style={hoS.label}>{share.passcode ? '1. Link' : 'New link. The passcode has not changed.'}</div>
+        <div style={{ ...box, fontSize: 11.5 }}>{share.link}</div>
+        <div style={hoS.row}>
+          <HoCopy text={share.link} label="Copy link" />
+          <HoCopy text={message} label="Copy message with link" />
+          <button type="button" style={hoS.plain} onClick={() => window.open('https://wa.me/?text=' + encodeURIComponent(message), '_blank', 'noopener,noreferrer')}>WhatsApp link</button>
+          <a style={{ ...hoS.plain, textDecoration: 'none' }} href={'mailto:' + encodeURIComponent(pkg.client_email || '') + '?subject=' + encodeURIComponent('Your handover page from NEXT') + '&body=' + encodeURIComponent(message)}>Email link</a>
+        </div>
+      </div>}
+      {share.passcode && <div>
+        <div style={hoS.label}>{share.link ? '2. Passcode, sent separately' : 'New passcode. The link has not changed.'}</div>
+        <div style={{ ...box, fontSize: 22, letterSpacing: 2, textAlign: 'center' }}>{share.passcode}</div>
+        <HoCopy text={share.passcode} label="Copy passcode" />
+      </div>}
+      <button type="button" style={{ ...hoS.main, width: '100%', marginTop: 22 }} onClick={onClose}>Done, I have saved {share.link && share.passcode ? 'both' : 'it'}</button>
+    </HoModal>
+  );
+};
+
+const HoHistory = ({ pkg, onClose }) => {
+  const [events, setEvents] = React.useState(null);
+  const [error, setError] = React.useState('');
+  React.useEffect(() => { hoCall('events', { id: pkg.id }).then(r => setEvents(r.events), e => setError(e.message)); }, [pkg.id]);
+  return (
+    <HoModal title={`Access history: ${pkg.client_name}`} onClose={onClose} wide>
+      {error && <div role="alert" style={hoS.error}>{error}</div>}
+      {!error && !events && <div style={hoS.label}>Loading…</div>}
+      {events && events.length === 0 && <div style={hoS.label}>Nothing yet.</div>}
+      {(events || []).map((e, i) => (
+        <div key={i} style={{ padding: '10px 0', borderTop: i ? `1px solid ${C.border}` : 'none', fontSize: 13 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
+            <strong style={{ color: /wrong|locked|frozen|revoked/.test(e.kind) && e.kind !== 'unlocked' ? C.gold : C.textPrim }}>{HO_EVENTS[e.kind] || e.kind}</strong>
+            <span style={{ color: C.textTer }}>{hoDate(e.at)}</span>
+          </div>
+          <div style={{ color: C.textTer, fontSize: 11.5, marginTop: 3, wordBreak: 'break-word' }}>{e.actor === 'client' ? 'Client link' : e.actor}{e.ip ? ' · ' + e.ip : ''}{e.agent ? ' · ' + e.agent.slice(0, 90) : ''}</div>
+        </div>
+      ))}
+    </HoModal>
+  );
+};
+
+/* The real client page in a frame, fed with this data and no passwords. */
+const HoPreview = ({ data, onClose }) => {
+  const frame = React.useRef(null);
+  React.useEffect(() => {
+    const send = e => {
+      if (e.origin !== window.location.origin || e.source !== frame.current?.contentWindow || e.data !== 'handover-preview-ready') return;
+      frame.current.contentWindow.postMessage({ handoverPreview: data }, window.location.origin);
+    };
+    window.addEventListener('message', send);
+    return () => window.removeEventListener('message', send);
+  }, [data]);
+  return (
+    <HoModal title="What the client sees" onClose={onClose}>
+      <div style={{ ...hoS.label, marginBottom: 10 }}>Shown at phone size. Passwords are left out of the preview.</div>
+      <iframe ref={frame} title="Client page preview" src={window.location.origin + window.location.pathname.replace(/[^/]*$/, '') + 'handover.html#preview'} style={{ display: 'block', width: '100%', maxWidth: 390, height: '68vh', margin: '0 auto', border: `1px solid ${C.borderDef}`, borderRadius: 18, background: '#0A001A' }} />
+    </HoModal>
+  );
+};
+
+const HoItem = ({ item, index, total, packageId, onChange, onRemove, onMove }) => {
+  const [show, setShow] = React.useState(false);
+  const [error, setError] = React.useState('');
+  const set = (k, v) => onChange(index, { [k]: v });
+  const account = item.kind !== 'link' && item.kind !== 'note';
+  const reveal = () => {
+    setError('');
+    hoCall('reveal', { id: packageId, item: item.id }).then(r => { onChange(index, { secret: r.secret }); setShow(true); }, e => setError(e.message));
+  };
+  return (
+    <div style={{ ...hoS.card, background: 'rgba(255,255,255,0.03)', marginBottom: 12 }}>
+      <div style={{ ...hoS.row, justifyContent: 'space-between', marginBottom: 12 }}>
+        <strong style={{ fontSize: 13.5, color: C.textPrim }}>{HO_KINDS[item.kind].icon} {item.label || HO_KINDS[item.kind].label}</strong>
+        <span style={hoS.row}>
+          <button type="button" aria-label="Move up" style={hoS.plain} disabled={!index} onClick={() => onMove(index, -1)}>↑</button>
+          <button type="button" aria-label="Move down" style={hoS.plain} disabled={index === total - 1} onClick={() => onMove(index, 1)}>↓</button>
+          <button type="button" style={{ ...hoS.plain, color: C.danger }} onClick={() => { if (window.confirm(`Remove “${item.label || HO_KINDS[item.kind].label}” from this package?`)) onRemove(index); }}>Remove</button>
+        </span>
+      </div>
+      <div style={hoS.grid}>
+        <HoField label="Name"><input style={hoS.input} value={item.label} maxLength={120} onChange={e => set('label', e.target.value)} placeholder="e.g. Website hosting" /></HoField>
+        {account && <HoField label="How the client gets access"><select style={hoS.input} value={item.access} onChange={e => set('access', e.target.value)}>{Object.entries(HO_ACCESS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></HoField>}
+        {item.kind !== 'note' && <HoField label="Link"><input style={hoS.input} type="url" value={item.url} onChange={e => set('url', e.target.value)} placeholder="https://" /></HoField>}
+        {account && <HoField label="Username or email"><input style={hoS.input} value={item.username} autoComplete="off" onChange={e => set('username', e.target.value)} /></HoField>}
+      </div>
+      {account && item.access === 'password' && <div style={{ marginTop: 12 }}>
+        <div style={hoS.warn}>Safer: transfer ownership or invite the client instead. If you must share a password, use one made just for this client, never a NEXT master login, and ask them to change it.</div>
+        <HoField label="Password">
+          <input style={hoS.input} type={show ? 'text' : 'password'} autoComplete="new-password" data-1p-ignore data-lpignore="true" value={item.secret} onChange={e => set('secret', e.target.value)} placeholder={item.has_secret ? 'Saved. Type here only to replace it' : ''} />
+        </HoField>
+        <div style={{ ...hoS.row, marginTop: 8 }}>
+          {item.secret ? <button type="button" style={hoS.plain} onClick={() => setShow(!show)}>{show ? 'Hide' : 'Show'}</button>
+            : item.has_secret && <button type="button" style={hoS.plain} onClick={reveal}>Show saved password</button>}
+          {error && <span role="alert" style={{ color: C.danger, fontSize: 12 }}>{error}</span>}
+        </div>
+      </div>}
+      <div style={{ marginTop: 12 }}><HoField label={item.kind === 'note' ? 'Note' : 'Notes for the client'}><textarea style={{ ...hoS.input, minHeight: 62, resize: 'vertical' }} maxLength={4000} value={item.note} onChange={e => set('note', e.target.value)} /></HoField></div>
+    </div>
+  );
+};
+
+const HO_BLANK = { id: '', revision: 0, details: { client_name: '', title: '', note: '', client_email: '', client_phone: '' }, expires_at: '', items: [] };
+const HoEditor = ({ start, onClose, onSaved }) => {
+  const [draft, setDraft] = React.useState(start);
+  const [dirty, setDirty] = React.useState(false);
+  const [busy, setBusy] = React.useState(false);
+  const [error, setError] = React.useState('');
+  const [preview, setPreview] = React.useState(null);
+  const change = fn => { setDirty(true); setDraft(fn); };
+  const setDetail = (k, v) => change(d => ({ ...d, details: { ...d.details, [k]: v } }));
+  const setItems = fn => change(d => ({ ...d, items: fn(d.items) }));
+  const add = kind => setItems(list => [...list, { key: cfUid(), kind, access: kind === 'link' || kind === 'note' ? '' : 'invited', label: kind === 'note' || kind === 'link' || kind === 'other' ? '' : HO_KINDS[kind].label, url: '', username: '', note: '', secret: '', has_secret: false }]);
+  const move = (i, by) => setItems(list => { const next = list.slice(); const [x] = next.splice(i, 1); next.splice(i + by, 0, x); return next; });
+  const close = () => { if (!dirty || window.confirm('Close without saving your changes?')) onClose(); };
+
+  const save = async confirmed => {
+    setBusy(true); setError('');
+    try {
+      await hoCall('save', {
+        id: draft.id || undefined, revision: draft.revision, details: draft.details, confirm_next_login: confirmed === true,
+        expires_at: draft.expires_at ? new Date(draft.expires_at + 'T23:59:59').toISOString() : null,
+        items: draft.items.map(i => ({
+          id: i.id, kind: i.kind, access: i.access, label: i.label, url: i.url, username: i.username, note: i.note,
+          secret: i.access === 'password' ? i.secret : '', keep_secret: i.access === 'password' && !i.secret && i.has_secret,
+        })),
+      });
+      onSaved();
+    } catch (e) {
+      setBusy(false);
+      if (e.state === 'confirm-next-login' && window.confirm(e.message + '\n\nSave anyway?')) return save(true);
+      setError(e.message);
+    }
+  };
+
+  return (
+    <div>
+      <div style={{ ...hoS.row, justifyContent: 'space-between', marginBottom: 18 }}>
+        <div style={hoS.title}>{draft.id ? 'Edit handover package' : 'New handover package'}</div>
+        <button type="button" style={hoS.plain} onClick={close}>← Back to packages</button>
+      </div>
+      <div style={{ ...hoS.card, marginBottom: 18 }}>
+        <div style={hoS.grid}>
+          <HoField label="Client name *"><input style={hoS.input} maxLength={160} value={draft.details.client_name} onChange={e => setDetail('client_name', e.target.value)} /></HoField>
+          <HoField label="What we built"><input style={hoS.input} maxLength={160} value={draft.details.title} onChange={e => setDetail('title', e.target.value)} placeholder="e.g. Website and company app" /></HoField>
+          <HoField label="Client email (staff only)"><input style={hoS.input} type="email" value={draft.details.client_email} onChange={e => setDetail('client_email', e.target.value)} /></HoField>
+          <HoField label="Client phone (staff only)"><input style={hoS.input} type="tel" value={draft.details.client_phone} onChange={e => setDetail('client_phone', e.target.value)} /></HoField>
+          <HoField label="Link stops working after (optional)"><input style={hoS.input} type="date" value={draft.expires_at} onChange={e => { const v = e.target.value; change(d => ({ ...d, expires_at: v })); }} /></HoField>
+        </div>
+        <div style={{ marginTop: 12 }}><HoField label="Welcome note"><textarea style={{ ...hoS.input, minHeight: 80, resize: 'vertical' }} maxLength={4000} value={draft.details.note} onChange={e => setDetail('note', e.target.value)} /></HoField></div>
+      </div>
+      {draft.items.map((it, i) => <HoItem key={it.id || it.key} item={it} index={i} total={draft.items.length} packageId={draft.id} onMove={move}
+        onChange={(n, patch) => setItems(list => list.map((x, j) => j === n ? { ...x, ...patch } : x))} onRemove={n => setItems(list => list.filter((_, j) => j !== n))} />)}
+      <div style={{ ...hoS.card, marginBottom: 18 }}>
+        <div style={hoS.label}>Add to this package</div>
+        <div style={hoS.row}>{Object.entries(HO_KINDS).map(([k, v]) => <button type="button" key={k} style={hoS.plain} onClick={() => add(k)}>{v.icon} {v.label}</button>)}</div>
+      </div>
+      {error && <div role="alert" style={hoS.error}>{error}</div>}
+      <div style={hoS.row}>
+        <button type="button" style={hoS.main} disabled={busy} onClick={() => save(false)}>{busy ? 'Saving…' : 'Save package'}</button>
+        <button type="button" style={hoS.plain} onClick={() => setPreview({ details: { client_name: draft.details.client_name, title: draft.details.title, note: draft.details.note }, items: draft.items.map(({ kind, access, label, url, username, note, secret, has_secret }, i) => ({ id: String(i), kind, access, label, url, username, note, has_secret: access === 'password' && !!(secret || has_secret) })) })}>Preview</button>
+      </div>
+      {preview && <HoPreview data={preview} onClose={() => setPreview(null)} />}
+    </div>
+  );
+};
+
+const HandoverPage = () => {
+  const [list, setList] = React.useState(null);
+  const [error, setError] = React.useState('');
+  const [editing, setEditing] = React.useState(null);
+  const [sharing, setSharing] = React.useState(null);
+  const [history, setHistory] = React.useState(null);
+  const [busy, setBusy] = React.useState('');
+  const load = React.useCallback(() => hoCall('list').then(r => { setList(r.packages); setError(''); }, e => { setList(l => l || []); setError(e.message); }), []);
+  React.useEffect(() => { load(); }, [load]);
+
+  const run = async (p, fn) => { setBusy(p.id); setError(''); try { await fn(); } catch (e) { setError(e.message); } setBusy(''); };
+  const edit = p => run(p, async () => {
+    const r = await hoCall('get', { id: p.id });
+    setEditing({ id: r.id, revision: r.revision, details: { ...HO_BLANK.details, ...r.details }, expires_at: hoDay(r.expires_at), items: r.items.map(i => ({ ...i, secret: '' })) });
+  });
+  const issue = (p, what, question) => { if (!question || window.confirm(question)) run(p, async () => {
+    const share = await hoCall('issue', { id: p.id, what });
+    let email = ''; try { email = (await hoCall('get', { id: p.id })).details.client_email; } catch (e) {}
+    setSharing({ pkg: { ...p, client_email: email }, share }); load();
+  }); };
+  const act = (p, route, question) => { if (!question || window.confirm(question)) run(p, async () => { await hoCall(route, { id: p.id }); await load(); }); };
+
+  if (editing) return <HoEditor start={editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); load(); }} />;
+  return (
+    <div style={{ fontFamily: 'var(--font-body)' }}>
+      <div style={{ ...hoS.row, justifyContent: 'space-between', marginBottom: 20 }}>
+        <div>
+          <div style={hoS.title}>Handover packages</div>
+          <div style={{ fontSize: 13, color: C.textSec, marginTop: 4 }}>Everything a client needs about what you built for them, behind a private link and a passcode.</div>
+        </div>
+        <button type="button" style={hoS.main} onClick={() => setEditing(HO_BLANK)}>+ New package</button>
+      </div>
+      {error && <div role="alert" style={hoS.error}>{error} <button type="button" style={hoS.plain} onClick={load}>Try again</button></div>}
+      {!list && <div style={{ ...hoS.card, color: C.textTer, fontSize: 13 }}>Loading packages…</div>}
+      {list && !list.length && !error && <div style={{ ...hoS.card, color: C.textTer, fontSize: 13, textAlign: 'center', padding: 36 }}>No packages yet. Create the first one with “New package”.</div>}
+      <div style={{ display: 'grid', gap: 12 }}>
+        {(list || []).map(p => {
+          const st = hoStatus(p), off = busy === p.id, live = p.status === 'active', expired = st.label === 'Expired';
+          return (
+            <div key={p.id} style={{ ...hoS.card, opacity: off ? 0.6 : 1 }}>
+              <div style={{ ...hoS.row, justifyContent: 'space-between' }}>
+                <div style={{ minWidth: 0 }}>
+                  <div style={{ fontSize: 15.5, fontWeight: 700, color: C.textPrim, wordBreak: 'break-word' }}>{p.client_name}</div>
+                  {p.title && <div style={{ fontSize: 13, color: C.textSec, marginTop: 3 }}>{p.title}</div>}
+                </div>
+                <span style={{ fontSize: 11.5, fontFamily: 'var(--font-mono)', color: st.color, border: '1px solid currentColor', borderRadius: 999, padding: '3px 10px' }}>{st.label}</span>
+              </div>
+              <div style={{ fontSize: 12, color: C.textTer, margin: '10px 0 14px' }}>
+                Updated {hoDate(p.updated_at)} · {p.last_opened_at ? 'Client last opened it ' + hoDate(p.last_opened_at) : 'Not opened by the client yet'}{p.expires_at ? ' · Expires ' + hoDate(p.expires_at) : ''}
+              </div>
+              <div style={hoS.row}>
+                <button type="button" style={hoS.plain} disabled={off} onClick={() => edit(p)}>Edit / preview</button>
+                {!live && !expired && <button type="button" style={hoS.btn} disabled={off} onClick={() => issue(p, 'both')}>{p.status === 'draft' ? 'Create link and passcode' : 'Share again'}</button>}
+                {live && !expired && <button type="button" style={hoS.plain} disabled={off} onClick={() => issue(p, 'link', 'Make a new link? The old link stops working at once. The passcode stays the same.')}>New link</button>}
+                {live && !expired && <button type="button" style={hoS.plain} disabled={off} onClick={() => issue(p, 'passcode', 'Make a new passcode? The old passcode stops working at once. The link stays the same.')}>New passcode</button>}
+                {live && (p.frozen || p.locked_until) && <button type="button" style={hoS.btn} disabled={off} onClick={() => act(p, 'unlock')}>Unlock page</button>}
+                <button type="button" style={hoS.plain} disabled={off} onClick={() => setHistory(p)}>Access history</button>
+                {live && <button type="button" style={{ ...hoS.plain, color: C.danger }} disabled={off} onClick={() => act(p, 'revoke', `Revoke the link for ${p.client_name}? They lose access at once. The package itself is kept.`)}>Revoke</button>}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+      {sharing && <HoShare {...sharing} onClose={() => setSharing(null)} />}
+      {history && <HoHistory pkg={history} onClose={() => setHistory(null)} />}
+    </div>
+  );
+};
+
+window.HandoverPage = HandoverPage;
+
 /* ─── Main Forms Page ─── */
 const CommsPage = ({ onNavigate, embedded = false }) => {
+  const [showHandover, setShowHandover] = React.useState(false); // web/index.html has its own tab for this
   const [forms, setForms] = React.useState([]);
   const [discoverySubmissions, setDiscoverySubmissions] = React.useState(CF_RUNTIME.discovery.submissions || []);
   const [discoveryCount, setDiscoveryCount] = React.useState(CF_RUNTIME.discovery.count || 0);
@@ -1434,6 +1759,8 @@ const CommsPage = ({ onNavigate, embedded = false }) => {
     </div>
   );
 
+  if (showHandover) return <div style={s.page}><button style={{ ...s.filterBtn(false), marginBottom: 16 }} onClick={() => setShowHandover(false)}>← Client forms</button><HandoverPage /></div>;
+
   return (
     <div style={s.page}>
       <div style={s.pageHeader}>
@@ -1442,6 +1769,7 @@ const CommsPage = ({ onNavigate, embedded = false }) => {
           <div style={s.subheading}>{embedded ? 'Share forms and review client submissions. New responses trigger an in-app notification.' : 'Client Forms: submissions appear here with an in-app notification.'}</div>
         </div>
         <div style={{ display: 'flex', gap: 10 }}>
+          {!embedded && <button style={s.filterBtn(false)} onClick={() => setShowHandover(true)}>Handover packages</button>}
           <button style={s.newBtn} onClick={() => setBuilding('new')}>+ New Form</button>
         </div>
       </div>

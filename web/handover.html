@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self'; connect-src https://nextos-sentinel.nextafricaai.workers.dev; base-uri 'none'; form-action 'none'">
+  <meta name="robots" content="noindex, nofollow, noarchive">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Cache-Control" content="no-store">
+  <meta name="theme-color" content="#0A001A">
+  <title>Your handover page | NEXT</title>
+  <link rel="icon" type="image/png" href="uploads/NEXT Favicon Transperent Logo@3x.png">
+  <link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@700;800&family=Inter:wght@400;500;600;700&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <style>
+    :root { --bg: #0A001A; --card: #1A0042; --surface: #220055; --line: rgba(255,255,255,.12); --text: #fff; --soft: rgba(255,255,255,.74); --mint: #00FC8F; --gold: #FFB400; --bad: #FF8A96; }
+    *, *::before, *::after { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 Inter, system-ui, sans-serif; min-height: 100vh; }
+    main { max-width: 720px; margin: 0 auto; padding: 24px 16px 56px; }
+    h1, h2 { font-family: 'Big Shoulders Display', Inter, sans-serif; line-height: 1.15; margin: 0; overflow-wrap: anywhere; }
+    h1 { font-size: 34px; } h2 { font-size: 23px; margin: 34px 0 12px; }
+    h3 { font-size: 17px; margin: 0; overflow-wrap: anywhere; }
+    p { margin: 10px 0 0; }
+    .brand { display: flex; align-items: center; gap: 10px; font: 800 20px 'Big Shoulders Display', Inter, sans-serif; letter-spacing: .05em; margin-bottom: 30px; }
+    .brand img { width: 34px; height: 34px; object-fit: contain; }
+    .bar { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+    .bar .brand { margin: 0; } .bar + * { margin-top: 28px; }
+    .soft { color: var(--soft); } .small { font-size: 14px; } .pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+    .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 20px; margin-top: 12px; }
+    #lock .card { max-width: 440px; margin: 4vh auto 0; padding: 26px 22px; }
+    label { display: block; font-size: 14px; font-weight: 600; margin: 22px 0 8px; }
+    input { width: 100%; background: var(--surface); color: var(--text); border: 1px solid var(--line); border-radius: 10px; padding: 14px; font: 500 21px 'DM Mono', monospace; letter-spacing: .1em; text-transform: uppercase; text-align: center; }
+    button { min-height: 44px; border-radius: 10px; border: 1px solid var(--line); background: transparent; color: var(--text); font: 600 14px Inter, system-ui, sans-serif; padding: 9px 16px; cursor: pointer; }
+    button.main { width: 100%; margin-top: 14px; background: var(--mint); border-color: var(--mint); color: #060012; font-size: 16px; font-weight: 700; }
+    button:disabled { opacity: .55; cursor: wait; }
+    :focus-visible { outline: 3px solid var(--mint); outline-offset: 2px; }
+    .error { color: var(--bad); font-size: 15px; } .error:empty { display: none; }
+    .tag { display: inline-block; margin-top: 8px; font-size: 13px; font-weight: 600; color: var(--mint); } .tag.password { color: var(--gold); }
+    dl { margin: 14px 0 0; } dt { font-size: 13px; color: var(--soft); margin-top: 14px; } dd { margin: 3px 0 0; overflow-wrap: anywhere; }
+    .value { font-family: 'DM Mono', monospace; font-size: 15px; user-select: all; } a { color: var(--mint); }
+    .row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+    footer { margin-top: 36px; }
+    @media print { .secret { display: none; } }
+  </style>
+</head>
+<body>
+  <main>
+    <section id="lock">
+      <div class="card">
+        <div class="brand"><img src="uploads/NEXT Favicon Transperent Logo@3x.png" alt="">NEXT</div>
+        <h1>Your handover page</h1>
+        <div id="lock-form">
+          <p class="soft">Enter the passcode NEXT sent you separately from this link.</p>
+          <form id="form" autocomplete="off">
+            <label for="passcode">Passcode</label>
+            <input id="passcode" maxlength="14" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXXX-XXXXX" required>
+            <button id="open" class="main" type="submit">Open my page</button>
+          </form>
+        </div>
+        <p id="lock-error" class="error" role="alert"></p>
+        <p class="soft small">Lost your passcode? Ask your NEXT contact for a new one.</p>
+      </div>
+    </section>
+    <section id="page" hidden>
+      <div class="bar"><div class="brand"><img src="uploads/NEXT Favicon Transperent Logo@3x.png" alt="">NEXT</div><button id="lock-now" type="button">Lock page</button></div>
+      <header><h1 id="title"></h1><p id="client" class="soft"></p><p id="note" class="pre"></p></header>
+      <div id="sections"></div>
+      <footer class="soft small">This page locks itself after 30 minutes. Do not share your link and passcode together. Change any shared password after you first sign in.</footer>
+    </section>
+    <noscript><p>Please turn on JavaScript to open your handover page.</p></noscript>
+  </main>
+  <script src="handover.js"></script>
+</body>
+</html>
