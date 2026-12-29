@@ -14,14 +14,20 @@ import { Money } from './screens/money.js';
 import { Staffing } from './screens/staff.js';
 import { Operations } from './screens/operations.js';
 import { Overview } from './screens/owner.js';
+import { Services, Headcount, HeadcountBar, Board } from './screens/premium.js';
 import { Parents } from './screens/parents.js';
 import { Family } from './screens/family.js';
 
 // key, label, managers only. The first four also sit in the phone's bottom bar; the rest are under More.
-const NAV = [['today', 'Today'], ['register', 'Register'], ['log', 'Daily log'], ['children', 'Children'], ['medicine', 'Medicine'], ['parents', 'Parents'], ['incidents', 'Incidents'], ['staff', 'Staff'], ['operations', 'Operations'], ['money', 'Money', true], ['overview', 'Overview', true], ['settings', 'Settings', true]];
-const More = () => { const { isManager } = useApp(); return html`<${Page} title="Menu"><nav class="morelist" aria-label="More">${NAV.slice(4).filter(([, , m]) => !m || isManager).map(([k, t]) => html`<a key=${k} href=${'#/' + k}><${Icon} name=${k} />${t}</a>`)}</nav><//>`; };
-const SCREENS = { today: Today, register: Register, log: Log, medicine: Medicine, children: Children, incidents: Incidents, money: Money, parents: Parents, staff: Staffing, operations: Operations, overview: Overview, settings: Settings, more: More };
+const NAV = [['today', 'Today'], ['register', 'Register'], ['log', 'Daily log'], ['children', 'Children'], ['medicine', 'Medicine'], ['services', 'Services'], ['parents', 'Parents'], ['incidents', 'Incidents'], ['staff', 'Staff'], ['operations', 'Operations'], ['headcount', 'Headcount'], ['board', 'Live board'], ['money', 'Money', true], ['overview', 'Overview', true], ['settings', 'Settings', true]];
+const More = () => { const { isManager } = useApp(); return html`<${Page} title="Menu"><nav class="morelist" aria-label="More">${NAV.slice(4).filter(([, , m]) => !m || isManager).map(([k, t]) => html`<a key=${k} href=${'#/' + k}><${Icon} name=${k} />${t}</a>`)}</nav><p class="pad"><${ThemeButton} /></p><//>`; };
+const SCREENS = { today: Today, register: Register, log: Log, medicine: Medicine, children: Children, incidents: Incidents, money: Money, parents: Parents, staff: Staffing, operations: Operations, services: Services, headcount: Headcount, overview: Overview, settings: Settings, more: More };
 const CENTRE = 'pikadon.centre';
+
+// Dark unless this device chose light.
+export const theme = { get: () => localStorage.getItem('pikadon.theme') || 'dark', set: (t) => { localStorage.setItem('pikadon.theme', t); document.documentElement.dataset.theme = t; } };
+document.documentElement.dataset.theme = theme.get();
+function ThemeButton() { const [t, set] = useState(theme.get); const next = t === 'dark' ? 'light' : 'dark'; return html`<button class="link" onClick=${() => { theme.set(next); set(next); }}>${next === 'light' ? 'Light colours' : 'Dark colours'}</button>`; }
 
 function useRoute() {
   const read = () => location.hash.replace(/^#\/?/, '').split('/');
@@ -79,14 +85,15 @@ function Shell() {
 
   if (!base) return error ? html`<${NoAccess} error=${error} onRetry=${refresh} />` : html`<p class="boot">Opening Pikadon…</p>`;
   const signOut = () => { location.hash = ''; db.auth.signOut(); };
-  if (base.family?.children.length && (asParent || !base.me)) return html`<${Family} first=${base.family} onSignOut=${signOut} onBack=${base.me && (() => setAsParent(false))} />`;
+  if (base.family?.children.length && (asParent || !base.me)) return html`<${Family} theme=${html`<${ThemeButton} />`} first=${base.family} onSignOut=${signOut} onBack=${base.me && (() => setAsParent(false))} />`;
   if (!base.me || !centre) return html`<${NoAccess} onRetry=${refresh} />`;
+  if (page === 'board') return html`<${App.Provider} value=${ctx}><${HeadcountBar} /><${Board} /><//>`;
   const now = SCREENS[page] ? page : 'today', Screen = SCREENS[now];
   return html`<${App.Provider} value=${ctx}>
     <div class="shell"><aside class="side"><${Logo} />
         <nav class="nav" aria-label="Main">${[...NAV.slice(0, 2), ['more', 'Menu'], ...NAV.slice(2).filter(([, , managers]) => !managers || ctx.isManager)].map(([k, t], i) => html`<a key=${k} class=${k === 'more' ? 'onphone' : i > 4 ? 'offphone' : ''} href=${'#/' + k} aria-current=${now === k || (k === 'more' && NAV.findIndex(([n]) => n === now) > 3) ? 'page' : undefined}><${Icon} name=${k} /><span>${t}</span></a>`)}</nav>
-        <div class="whoami"><div class="id"><${Face} name=${base.me.full_name} /><div><b>${base.me.full_name}</b><p>${ROLES[base.me.role]}</p></div></div>${base.family?.children.length > 0 && html`<p><button class="link" onClick=${() => setAsParent(true)}>My children</button></p>`}<button class="link" onClick=${signOut}>Sign out</button></div></aside>
-      <div>${mode === 'demo' && html`<div class="demo">Demo with sample data. Nothing here is a real child.</div>`}<div class="top">${base.centres.length > 1 ? html`<select aria-label="Centre" value=${centre.id} onChange=${(e) => { localStorage.setItem(CENTRE, e.target.value); setCentreId(e.target.value); if (id) location.hash = '#/' + now; }}>${base.centres.map((c) => html`<option value=${c.id}>${c.name}</option>`)}</select>` : html`<b>${centre.name}</b>`}
+        <div class="whoami"><div class="id"><${Face} name=${base.me.full_name} /><div><b>${base.me.full_name}</b><p>${ROLES[base.me.role]}</p></div></div>${base.family?.children.length > 0 && html`<p><button class="link" onClick=${() => setAsParent(true)}>My children</button></p>`}<p><${ThemeButton} /></p><button class="link" onClick=${signOut}>Sign out</button></div></aside>
+      <div>${mode === 'demo' && html`<div class="demo">Demo with sample data. Nothing here is a real child.</div>`}${now !== 'headcount' && html`<${HeadcountBar} />`}<div class="top">${base.centres.length > 1 ? html`<select aria-label="Centre" value=${centre.id} onChange=${(e) => { localStorage.setItem(CENTRE, e.target.value); setCentreId(e.target.value); if (id) location.hash = '#/' + now; }}>${base.centres.map((c) => html`<option value=${c.id}>${c.name}</option>`)}</select>` : html`<b>${centre.name}</b>`}
           <span class="muted today">${showDay(dayIn(centre.timezone), { weekday: 'long', day: 'numeric', month: 'long' })}</span><span class="me actions"><button class="link" onClick=${signOut}>Sign out</button></span></div>
         <main key=${centre.id + now + (id || '')} class=${now === 'more' ? 'menu' : ''}>${error && html`<${Notice} tone="warn">${error}<//>`}${now === 'children' && id ? html`<${Child} id=${id} part=${part} />` : html`<${Screen} part=${id} />`}</main></div></div>
     ${message && html`<div class="toast" role="status">${message}</div>`}<//>`;

@@ -6,24 +6,25 @@ import { Logo, Dots, Face } from '../brand.js';
 import { SITE_URL } from '../../config.js';
 import { KINDS, entryText } from '../day.js';
 import { Thread, Photo, AREAS, LEVELS } from './parents.js';
+import { FamilyServices, Passes, Rhythm, Keepsake } from './family-extras.js';
 import { cash, InvoicePaper, ReceiptPaper, PayState } from './money.js';
 
-export function Family({ first, onSignOut, onBack }) {
+export function Family({ first, onSignOut, onBack, theme }) {
   const [message, setMessage] = useState('');
   const [pick, setPick] = useState(null), [tab, setTab] = useState('day');
   const home = useLoad(() => db.rpc('parent_home'), []);
   const h = home.data || first, kid = h.children.find((c) => c.id === pick) || h.children[0];
   const ctx = useMemo(() => ({ toast: setMessage }), []);
   if (!kid) return html`<div class="login"><div class="sheet"><h1>No access</h1><p>The centre has switched off your access. Please call them.</p><button onClick=${onSignOut}>Sign out</button></div></div>`;
-  const tabs = [['day', 'Day'], ['messages', 'Messages', kid.unread || undefined], ['photos', 'Photos'], ['milestones', 'Milestones'], ...(kid.fees ? [['money', 'Invoices']] : [])];
-  const now = tabs.some(([k]) => k === tab) ? tab : 'day', View = { day: Day, messages: Talk, photos: Pictures, milestones: Steps, money: Bills }[now];
+  const tabs = [['day', 'Day'], ['messages', 'Messages', kid.unread || undefined], ['services', 'Services'], ['pickup', 'Pickup pass'], ['memories', 'Memories'], ...(kid.fees ? [['money', 'Invoices']] : [])];
+  const now = tabs.some(([k]) => k === tab) ? tab : 'day', View = { day: Day, messages: Talk, services: FamilyServices, pickup: Passes, memories: Memories, money: Bills }[now];
   return html`<${App.Provider} value=${ctx}>${mode === 'demo' && html`<div class="demo">Demo with sample data. Nothing here is a real child.</div>`}
-    <div class="top"><${Logo} slim /><div class="actions">${onBack && html`<button class="link" onClick=${onBack}>Staff view</button>`}<button class="link" onClick=${onSignOut}>Sign out</button></div></div>
+    <div class="top"><${Logo} slim /><div class="actions">${theme}${onBack && html`<button class="link" onClick=${onBack}>Staff view</button>`}<button class="link" onClick=${onSignOut}>Sign out</button></div></div>
     <main class="family">${home.error && html`<${Notice} tone="warn">This page may be out of date. ${home.error.message}<//>`}
       ${h.children.length > 1 && html`<${Tabs} label="Child" value=${kid.id} onChange=${setPick} items=${h.children.map((c) => [c.id, c.name])} />`}
       <header class="page-head hero"><${Dots} /><${Face} name=${kid.name} big /><div class="grow"><h1>${kid.name}</h1><p class="muted">${[kid.room, kid.centre.name].filter(Boolean).join(', ')} <${Phone} n=${kid.centre.phone} /></p></div></header>
       ${h.notices.map((n) => html`<${Notice} key=${n.id}><b>${n.title}</b><br /><span class="pre">${n.body}</span><br /><small>${n.centre}, ${showAt(kid.centre.timezone, n.sent_at)}</small><//>`)}
-      <${Tabs} label="Section" value=${now} onChange=${setTab} items=${tabs} /><${View} key=${kid.id + now} kid=${kid} tz=${kid.centre.timezone} onRead=${() => kid.unread && home.reload()} />${SITE_URL && html`<p class="muted"><a href=${SITE_URL}>Pikadon website</a></p>`}</main>
+      <${Tabs} label="Section" value=${now} onChange=${setTab} items=${tabs} /><div key=${kid.id + now}><${View} kid=${kid} tz=${kid.centre.timezone} onRead=${() => kid.unread && home.reload()} /></div>${SITE_URL && html`<p class="muted"><a href=${SITE_URL}>Pikadon website</a></p>`}</main>
     ${message && html`<div class="toast" role="status">${message}</div>`}<//>`;
 }
 
@@ -35,14 +36,20 @@ function Day({ kid, tz }) {
         ...visits.flatMap((v) => [{ at: v.in, text: 'Arrived' }, ...(v.out ? [{ at: v.out, text: `Went home with ${v.collected_by}` }] : [])])].sort((a, b) => a.at.localeCompare(b.at));
       return html`<${Panel} title=${showDay(day, { weekday: 'long', day: 'numeric', month: 'long' })}><p>${last ? last.out ? html`<${Badge}>Went home at ${t(last.out)}<//>` : html`<${Badge} tone="good">At the centre since ${t(last.in)}<//>` : absent ? html`<${Badge}>Absent<//>` : html`<${Badge}>Not signed in<//>`}</p>
         ${u && html`<div class="update"><p class="pre">${u.moment}</p>${u.note && html`<p class="pre">${u.note}</p>`}${u.tomorrow && html`<p class="pre"><b>For tomorrow:</b> ${u.tomorrow}</p>`}<small>${u.by}, ${t(u.sent_at)}</small></div>`}${!u && last && html`<p class="muted">The teacher's update usually arrives by 17:30.</p>`}<//>
-      <${Panel} title="Through the day" flush>${items.length ? html`<ul class="todo">${items.map((x) => html`<li><span><b>${t(x.at)}</b> ${x.text}</span></li>`)}</ul>` : html`<${Empty}>Nothing recorded.<//>`}<//>`; }}<//>`;
+      <${Panel} title="Through the day" flush>${items.length ? html`<ul class="todo">${items.map((x) => html`<li><span><b>${t(x.at)}</b> ${x.text}</span></li>`)}</ul>` : html`<${Empty}>Nothing recorded.<//>`}<//>`; }}<//>
+    <${Rhythm} id=${kid.id} tz=${tz} load=${() => db.rpc('parent_rhythm', { p_child: kid.id })} />`;
 }
 
 const Talk = ({ kid, tz, onRead }) => html`<${Thread} title=${'Messages with ' + kid.centre.name} tz=${tz} load=${async () => { const list = await db.rpc('parent_messages', { p_child: kid.id }); onRead(); return list; }} send=${(b) => db.rpc('parent_send', { p_child: kid.id, p_body: b })} hint=${`Staff may not see this at once. If it is urgent, call${kid.centre.phone ? ' ' + kid.centre.phone : ''}.`} />`;
 
+function Memories({ kid }) {
+  const [book, setBook] = useState(false);
+  return html`<section class="keep"><div><h2>${kid.name}'s book</h2><p>Photos, new skills and teachers' notes in one book you can print.</p></div><button class="primary" onClick=${() => setBook(true)}>Open the book</button></section><${Pictures} kid=${kid} /><${Steps} kid=${kid} />${book && html`<${Keepsake} kid=${kid} onClose=${() => setBook(false)} />`}`;
+}
+
 function Pictures({ kid }) {
   const data = useLoad(() => db.rpc('parent_photos', { p_child: kid.id }), []);
-  return html`<${Panel}>${!kid.photos && html`<${Notice}>You have not agreed to photos, so none are taken or shown. Tell the centre if you would like them.<//>`}<${Loaded} of=${data}>${(list) => list.length ? html`<div class="photos">${list.map((p) => html`<figure key=${p.id}><${Photo} id=${p.id} alt=${p.caption || 'Photo of ' + kid.name} /><figcaption>${p.caption && html`<b>${p.caption}</b>`}<small>${showDay(p.day)}</small></figcaption></figure>`)}</div>
+  return html`<${Panel} title="Photos">${!kid.photos && html`<${Notice}>You have not agreed to photos, so none are taken or shown. Tell the centre if you would like them.<//>`}<${Loaded} of=${data}>${(list) => list.length ? html`<div class="photos">${list.map((p) => html`<figure key=${p.id}><${Photo} id=${p.id} alt=${p.caption || 'Photo of ' + kid.name} /><figcaption>${p.caption && html`<b>${p.caption}</b>`}<small>${showDay(p.day)}</small></figcaption></figure>`)}</div>
     <p class="muted">Other children may be in these pictures. Please do not post them online.</p>` : html`<${Empty}>No photos yet.<//>`}<//><//>`;
 }
 

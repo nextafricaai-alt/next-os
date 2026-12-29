@@ -6,6 +6,7 @@ import { AbsenceForm, CorrectForm } from './register.js';
 import { loadMoney } from './money.js';
 import { Clock } from './staff.js';
 import { loadOps } from './operations.js';
+import { EarlySigns } from './premium.js';
 
 export function Today() {
   const { centre, rooms, isManager, memberName, me } = useApp();
@@ -15,6 +16,7 @@ export function Today() {
   const talk = useLoad(async () => { const at = ['centre_id', 'eq', centre.id]; const [unread, sent, concerns] = await Promise.all([db.select('messages', { filters: [at, ['member_id', 'is_null'], ['read_at', 'is_null']] }), db.select('daily_updates', { filters: [at, ['day', 'eq', dayIn(centre.timezone)]] }), db.select('concerns', { filters: [at, ['parent_told_on', 'is_null']] })]); return { unread: unread.length, sent: sent.map((u) => u.child_id), concerns }; }, [centre.id]);
   const team = useLoad(() => db.rpc('staff_now', { p_centre: centre.id }), [centre.id]);
   const ops = useLoad(async () => { const at = ['centre_id', 'eq', centre.id]; const [o, leave, spend, papers] = await Promise.all([loadOps(centre), isManager ? db.select('leave_requests', { filters: [at, ['status', 'eq', 'pending']] }) : [], isManager ? db.select('expenses', { filters: [at, ['status', 'eq', 'requested']] }) : [], isManager ? db.select('compliance_items', { filters: [at, ['active', 'eq', true], ['expires_on', 'lte', addDays(dayIn(centre.timezone), 60)]], order: 'expires_on' }) : []]); return { ...o, leave, spend, papers }; }, [centre.id]);
+  const orders = useLoad(async () => (isManager ? (await db.select('service_bookings', { filters: [['centre_id', 'eq', centre.id], ['status', 'eq', 'requested']] })).length : 0), [centre.id]);
   const [modal, setModal] = useState(null);
   const close = () => { setModal(null); day.reload(); };
   const tz = centre.timezone, now = timeIn(tz, new Date());
@@ -41,6 +43,7 @@ export function Today() {
       ...(talk.data && now >= '16:15' && list.some((c) => c.visit && !talk.data.sent.includes(c.id)) ? [html`<li key="upd"><span><b>${list.filter((c) => c.visit && !talk.data.sent.includes(c.id)).length} daily updates</b> not sent yet.</span><a href="#/parents/updates">Open updates</a></li>`] : []),
       ...(isManager && talk.data ? talk.data.concerns.map((x) => html`<li key=${x.id}><span><b>Development concern</b> about ${nameOf(list.find((c) => c.id === x.child_id)) || 'a child'}. Talk to the parent.</span><a href=${`#/children/${x.child_id}/milestones`}>Open</a></li>`) : []),
       ...(ops.data ? opsTodo(ops.data, now, me, isManager) : []),
+      ...(orders.data ? [html`<li key="or"><span><b>${orders.data} service order${orders.data > 1 ? 's' : ''}</b> waiting for an answer.</span><a href="#/services">Open services</a></li>`] : []),
       ...(money.data ? [html`<li key="money"><span><b>${money.data} ${money.data > 1 ? 'families are' : 'family is'}</b> due a payment reminder.</span><a href="#/money">Open money</a></li>`] : []),
     ];
     return html`<${Page} hero title=${`${now < '12:00' ? 'Good morning' : now < '17:00' ? 'Good afternoon' : 'Good evening'}, ${me.full_name.split(' ')[0]}`} extra=${html`<${Clock} onChange=${team.reload} />`} sub=${`${showDay(date, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}. Open ${centre.opens_at.slice(0, 5)} to ${centre.closes_at.slice(0, 5)}.`}
@@ -51,6 +54,7 @@ export function Today() {
         <div><b>${list.filter((c) => c.state === 'in' && asleep(c)).length}</b><span>Asleep</span></div></div>
       <${Panel} title="Needs attention" flush>${incidents.error && html`<p class="pad muted">Incidents could not be loaded. ${incidents.error.message}</p>`}
         ${todo.length ? html`<ul class="todo">${todo}</ul>` : html`<${Empty}>Nothing needs attention right now.${due.length && !lateCheck ? ` Absences are checked from ${centre.absence_followup_at.slice(0, 5)}.` : ''}<//>`}<//>
+      <${EarlySigns} list=${list} />
       <${Panel} title="Rooms" flush>${rooms.length ? html`<div class="scroll"><table class="cards"><thead><tr><th>Room</th><th>Here now</th><th>Staff here</th><th>Children here</th></tr></thead><tbody>
         ${[...rooms, ...(list.some((c) => !rooms.some((r) => r.id === c.room_id) && c.state === 'in') ? [{ id: null, name: 'Closed room' }] : [])].map((r) => {
           const here = list.filter((c) => c.state === 'in' && (r.id ? c.room_id === r.id : !rooms.some((x) => x.id === c.room_id)));

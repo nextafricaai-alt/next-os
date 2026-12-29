@@ -51,10 +51,9 @@ export function useLoad(fn, deps) {
   return { ...state, reload };
 }
 
-export function Loaded({ of, children }) {
-  if (!of.data) return of.error ? html`<${Notice} tone="bad">${of.error.message} <button class="link" onClick=${of.reload}>Try again</button><//>` : html`<p class="muted pad">Loading…</p>`;
-  return html`${of.error && html`<${Notice} tone="warn">This page may be out of date. ${of.error.message} <button class="link" onClick=${of.reload}>Try again</button><//>`}${children(of.data)}`;
-}
+// The wrapper keeps the page in order: this Preact misplaces neighbours when one loading line turns into several panels.
+export const Loaded = ({ of, children }) => html`<div class="loaded">${!of.data ? of.error ? html`<${Notice} tone="bad">${of.error.message} <button class="link" onClick=${of.reload}>Try again</button><//>` : html`<p class="muted pad">Loading…</p>`
+  : html`${of.error && html`<${Notice} tone="warn">This page may be out of date. ${of.error.message} <button class="link" onClick=${of.reload}>Try again</button><//>`}${children(of.data)}`}</div>`;
 
 // ── Pieces ──
 export const Notice = ({ tone = 'info', children }) => html`<div class=${'notice ' + tone} role=${tone === 'bad' ? 'alert' : 'status'}>${children}</div>`;

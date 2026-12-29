@@ -4,13 +4,13 @@ import http from 'node:http';
 import path from 'node:path';
 import { createReadStream, statSync, mkdirSync, rmSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { openDb, runAs } from './local-db.mjs';
+import { openDb, runAs, migrations } from './local-db.mjs';
 import { demoUsers } from './engine.mjs';
 import { seed } from './sample-data.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const WEB = path.resolve(HERE, '../web/pikadon');
-const DATA = path.join(HERE, '.demo-data');
+const DATA = path.join(HERE, '.demo-data-' + migrations().length);
 const PORT = Number(process.env.PORT) || 3100;
 if (process.argv.includes('--reset')) rmSync(DATA, { recursive: true, force: true });
 mkdirSync(DATA, { recursive: true });

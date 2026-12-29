@@ -94,7 +94,35 @@ export async function seed(pg) {
   await pg.query('update invoices set issued_on = $1, due_on = $2', [back(23), back(16)]);
   const { rows: old } = await pg.query('select family_id, total from invoices order by number');
   for (const [i, x] of old.entries()) if (i > 1) await rpc('mgr', 'record_payment', { p_family: x.family_id, p_amount: x.total, p_method: i % 2 ? 'mobile_money' : 'cash', p_reference: i % 2 ? 'SAMPLE' + i : null });
-  await visits(4, 1);
+  await visits(12, 1);
+  // Two weeks of naps and lunches. Esther (5th) has slept far less than usual for two days.
+  await pg.query(`insert into daily_entries(centre_id,child_id,day,kind,at,ended_at,details,recorded_by)
+    select a.centre_id, a.child_id, a.day, x.kind, (a.day + x.at) at time zone 'Africa/Kampala', case when x.kind = 'nap' then (a.day + x.at) at time zone 'Africa/Kampala' + make_interval(mins => case when a.child_id = $1 and a.day > $2::date - 3 then 25 else 70 + (extract(day from a.day)::int * 7 + ascii(c.first_name)) % 50 end) end,
+      case when x.kind = 'meal' then jsonb_build_object('meal', x.meal, 'ate', (array['all','most','all','some','most'])[1 + (extract(day from a.day)::int + ascii(c.first_name) + length(x.meal)) % 5], 'allergy_checked', true) else '{"quality":"well"}' end, a.signed_in_by
+    from attendance a join children c on c.id = a.child_id cross join (values ('nap', null, time '09:30'), ('meal', 'breakfast', time '08:15'), ('meal', 'lunch', time '11:00')) x(kind, meal, at)
+    where a.centre_id = $3 and a.day < $2::date and a.day > $2::date - 14`, [kids[4].id, day, A]);
+
+  // Premium services, with invented prices.
+  const offer = {};
+  for (const [key, name, kind, description, price, unit, places, notice_days] of [
+    ['evening', 'Evening care', 'care', 'Your child stays until 20:00, with supper and a quiet hour.', 25000, 'evening', 8, 1],
+    ['saturday', 'Saturday club', 'care', 'Outdoor play and cooking, 09:00 to 13:00.', 40000, 'Saturday', 12, 3],
+    ['bus', 'Door-to-door ride', 'transport', 'A known driver and a carer bring your child home.', 15000, 'trip', 6, 1],
+    ['swim', 'Swimming lesson', 'learning', 'A 40-minute lesson in a group of four.', 30000, 'lesson', 4, 2],
+    ['music', 'Music hour', 'learning', 'Drums, song and movement with a visiting teacher.', 20000, 'lesson', 10, 2],
+    ['meal', 'Personal meal plan', 'food', 'The kitchen cooks to your child\'s own plan for the day.', 12000, 'day', null, 1],
+    ['party', 'Birthday at Pikadon', 'celebration', 'Cake, decorations and photos with the whole room.', 180000, 'party', 1, 7],
+    ['book', 'Printed keepsake book', 'keepsake', 'The year in photos and milestones, bound and delivered.', 95000, 'book', null, 14]])
+    offer[key] = (await add('services', { centre_id: A, name, kind, description, price, unit, places, notice_days })).id;
+  const order = (u, c, key, n, note) => say(u, 'parent_order', { p_child: c.id, p_service: offer[key], p_day: plus(n), p_note: note });
+  await order('joy@demo.test', kids[0], 'evening', 1);
+  const { rows: [first] } = await pg.query('select id from service_bookings');
+  await say('mgr', 'decide_booking', { p_id: first.id, p_approve: true, p_reply: 'Supper is at 18:00.' });
+  await order('joy@demo.test', kids[0], 'book', 21, 'Please use the photos from this year.');
+  await order('sarah@demo.test', kids[5], 'party', 10, 'He turns three. No milk in the cake, please.');
+  for (const [n, text] of [[2, 'Amara clapped along to every song this morning.'], [5, 'Amara pulled herself up on the low shelf and looked very proud.'], [9, 'First time tasting mango. She asked for more with both hands.']])
+    await pg.query('insert into daily_updates(centre_id,child_id,day,moment,sent_by) values ($1,$2,$3,$4,$5)', [A, kids[0].id, plus(-n), text, teacher]);
+  await say('staff', 'record_milestone', { p_child: kids[0].id, p_area: 'gross_motor', p_skill: 'Pulls up to stand', p_status: 'achieved', p_evidence: 'Held the low shelf and stood for ten seconds.' });
   await add('children', { centre_id: A, first_name: 'Kato', last_name: 'Enquiry', date_of_birth: '2024-06-14', source: 'Referral' });
   await add('children', { centre_id: A, first_name: 'Lena', last_name: 'Waiting', date_of_birth: '2025-06-14', status: 'waitlist' });
 }

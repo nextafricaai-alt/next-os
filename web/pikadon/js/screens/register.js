@@ -1,5 +1,5 @@
 import { useState } from '../../vendor/preact-htm.js';
-import { html, useApp, Page, Panel, Loaded, Tabs, Badge, Empty, Notice, Allergies, Phone, Field, FormModal, nameOf, timeIn, toIso, showDay } from '../ui.js';
+import { html, useApp, Page, Panel, Loaded, useLoad, Tabs, Badge, Empty, Notice, Allergies, Phone, Field, FormModal, nameOf, timeIn, toIso, showDay } from '../ui.js';
 import { db } from '../db.js';
 import { Face } from '../brand.js';
 import { useDay, REASONS, reasonText } from '../day.js';
@@ -66,8 +66,15 @@ function SignOut({ child, onClose }) {
   const allowed = child.contacts.filter((k) => k.collection === 'allowed');
   const blocked = child.contacts.filter((k) => k.collection === 'blocked');
   const [who, setWho] = useState('');
+  const passes = useLoad(() => db.select('pickup_passes', { filters: [['child_id', 'eq', child.id], ['day', 'eq', child.day], ['used_at', 'is_null'], ['cancelled_at', 'is_null']], order: 'issued_at' }), [child.id]);
+  const pass = passes.data?.find((p) => p.id === who);
   return html`<${FormModal} title=${'Sign out ' + nameOf(child)} submit="Release child" onClose=${onClose} onSubmit=${async (v) => {
       if (!v.who) throw new Error('Choose who is collecting.');
+      if (pass) {
+        const r = await db.rpc('sign_out_with_pass', { p_pass: pass.id, p_code: v.code, p_identity_checked: v.checked, p_note: v.note });
+        if (!r.ok) throw new Error(`Wrong code. Do not release the child. ${r.left ? `${r.left} ${r.left > 1 ? 'tries' : 'try'} left.` : 'Call the manager.'}`);
+        return `${nameOf(child)} has gone home with ${pass.person}.`;
+      }
       const other = v.who === 'other';
       await db.rpc('sign_out', { p_child: child.id, p_contact: other ? null : v.who, p_identity_checked: v.checked, p_other_name: other ? v.name : null, p_confirmed_by: other ? v.confirmed : null, p_note: v.note });
       return `${nameOf(child)} has gone home.`;
@@ -77,7 +84,10 @@ function SignOut({ child, onClose }) {
     ${doses.length > 0 && html`<${Notice} tone="warn"><b>Tell the parent. Medicine given today:</b> ${doses.map((d) => `${medicine(d)} ${d.dose} at ${timeIn(centre.timezone, d.at)}`).join(', ')}<//>`}
     <fieldset><legend>Who is collecting?</legend><div class="choices stackc">
       ${allowed.map((k) => html`<label key=${k.id}><input type="radio" name="who" value=${k.id} checked=${who === k.id} onChange=${() => setWho(k.id)} /><span><b>${k.full_name}</b>, ${k.relationship}<small> ${k.id_seen ? 'ID on file' : 'No ID on file'}</small></span></label>`)}
+      ${(passes.data || []).map((p) => html`<label key=${p.id}><input type="radio" name="who" value=${p.id} checked=${who === p.id} onChange=${() => setWho(p.id)} /><span><b>${p.person}</b>, pickup pass<small> from ${p.issued_name}. Phone ${p.phone}</small></span></label>`)}
       ${isManager && html`<label><input type="radio" name="who" value="other" checked=${who === 'other'} onChange=${() => setWho('other')} /><span>Someone not on the list (manager only)</span></label>`}</div></fieldset>
+    ${passes.error && html`<${Notice} tone="warn">Pickup passes could not be checked. ${passes.error.message}<//>`}
+    ${pass && html`<${Field} label="Code they were given" name="code" inputmode="numeric" autocomplete="off" maxlength="7" required hint="Ask them for the 6 numbers. Never read the numbers out yourself." />`}
     ${!isManager && html`<p class="muted">Not on this list? Do not release the child. Call the manager.</p>`}
     ${who === 'other' && html`<${Field} label="Full name of the person" name="name" required /><${Field} label="How did a parent confirm this?" name="confirmed" required hint="For example: Mother confirmed by phone at 16:40." />`}
     <${Field} type="check" name="checked" required label="I have checked who they are" hint="Staff know them, or their photo ID matches the name." />

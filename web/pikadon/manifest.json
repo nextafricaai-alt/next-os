@@ -1,3 +1,3 @@
 { "name": "Pikadon", "short_name": "Pikadon", "start_url": "./", "scope": "./", "display": "standalone",
-  "background_color": "#fff9f2", "theme_color": "#431f37",
+  "background_color": "#1c0c17", "theme_color": "#1c0c17",
   "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" }] }

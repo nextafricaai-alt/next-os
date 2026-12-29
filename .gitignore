@@ -68,4 +68,4 @@ sentinel/data/.fuse_hidden*
 private-data/
 
 # Pikadon local demo database
-pikadon/.demo-data/
+pikadon/.demo-data*/
