@@ -1,13 +1,13 @@
 // The public preview. Runs the real Pikadon rules on invented data inside this browser tab.
 // It talks to no server and forgets everything on refresh. Built by pikadon/build-preview.mjs.
-import { PGlite } from './pglite/index.js';
+import { PGlite } from '../pglite/index.js';
 import { prepare, runAs, demoUsers } from './engine.js';
 import { seed } from './sample-data.js';
 import { MIGRATIONS } from './migrations.js';
 
 // The files are gzipped to save data. Some servers unpack them on the way, so look before unpacking.
 async function load(name) {
-  const res = await fetch(new URL('./pglite/' + name, import.meta.url));
+  const res = await fetch(new URL('../pglite/' + name, import.meta.url));
   if (!res.ok) throw new Error('The preview could not be loaded. Check the internet and refresh the page.');
   const raw = new Uint8Array(await res.arrayBuffer());
   if (raw[0] !== 0x1f || raw[1] !== 0x8b) return raw;
