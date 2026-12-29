@@ -123,6 +123,43 @@ export async function seed(pg) {
   for (const [n, text] of [[2, 'Amara clapped along to every song this morning.'], [5, 'Amara pulled herself up on the low shelf and looked very proud.'], [9, 'First time tasting mango. She asked for more with both hands.']])
     await pg.query('insert into daily_updates(centre_id,child_id,day,moment,sent_by) values ($1,$2,$3,$4,$5)', [A, kids[0].id, plus(-n), text, teacher]);
   await say('staff', 'record_milestone', { p_child: kids[0].id, p_area: 'gross_motor', p_skill: 'Pulls up to stand', p_status: 'achieved', p_evidence: 'Held the low shelf and stood for ten seconds.' });
+
+  // Progress: checks over the last months, goals, one report, and reminders. Imani and Jonah are due for a check.
+  await say('mgr', 'add_standard_skills', { p_centre: A });
+  for (const [i, c] of kids.entries()) {
+    if (i === 8) continue;
+    const { skills } = await say('staff', 'child_progress', { p_child: c.id });
+    for (const [n, ago] of [[0, 110], [1, 75], [2, 40], [3, 9]]) {
+      const marks = Object.fromEntries(skills.filter((_, k) => k % 4 === n && (k + i) % 5 !== 0).map((s, k) => [s.id, n === 3 && k % 2 ? 'emerging' : 'achieved']));
+      if (i === 9 && n) continue;
+      await say('staff', 'record_check', { p_child: c.id, p_marks: marks });
+      await pg.query("update milestones set observed_on = $1, evidence = 'Seen during play in the room.' where child_id = $2 and skill_id is not null and observed_on = $3", [plus(-ago), c.id, day]);
+    }
+  }
+  const goal = (c, area, title, n, tip) => say('staff', 'set_goal', { p_child: c.id, p_area: area, p_title: title, p_target: plus(n), p_home_tip: tip });
+  await goal(kids[0], 'gross_motor', 'Walks along the sofa holding on', 28, 'Put a favourite toy just out of reach along the sofa.');
+  await goal(kids[5], 'language', 'Tells us about his weekend in two sentences', 35, 'Ask one open question at supper, and wait for the answer.');
+  await goal(kids[2], 'social', 'Takes turns with one friend', 21, null);
+  await say('staff', 'send_report', { p_child: kids[0].id, p_title: 'Progress report, this term', p_strengths: 'Amara is curious and cheerful. She pulls up on low furniture and loves any song with clapping.', p_next_steps: 'We will help her move along furniture and try more sounds.', p_home_tip: 'Sing the same short song every evening and pause so she can join in.' });
+  await say('mgr', 'send_reminder', { p_centre: A, p_title: 'Trip to the farm', p_body: 'Please send a hat, a water bottle and closed shoes. We leave at 09:00.', p_due: plus(4) });
+  await say('staff', 'send_reminder', { p_centre: A, p_title: 'Spare clothes are finished', p_body: 'Please send two sets for Femi.', p_due: plus(3), p_child: kids[5].id });
+  await pg.query("update children set immunisation_seen = true where centre_id = $1 and first_name not in ('Femi', 'Gloria')", [A]);
+
+  // Earlier months of money, so the charts have a story: paid invoices and the usual spending.
+  const { rows: fams } = await pg.query('select id, name from families where centre_id = $1 order by name', [A]);
+  for (let back = 5; back >= 1; back--) {
+    const start = new Date(Date.UTC(+day.slice(0, 4), +day.slice(5, 7) - 1 - back, 1)).toISOString().slice(0, 10), on = (d) => start.slice(0, 8) + d, tag = start.slice(0, 7).replace('-', '');
+    for (const [i, f] of fams.slice(0, 11 - back).entries()) {
+      const total = 560000 + ((i * 37 + back * 53) % 9) * 20000;
+      await pg.query(`insert into invoices(number,centre_id,family_id,bill_to,issued_on,due_on,period_from,period_to,lines,total,issued_by,created_at) values ($1,$2,$3,$4,$5::text::date,$6,$5::text::date,$7,$8,$9,$10,$5::text::timestamptz)`, [`INV-MAIN-${tag}-${String(i + 1).padStart(3, '0')}`, A, f.id, f.name, on('01'), on('08'), on('28'), JSON.stringify([{ child: f.name.split(' ')[1], label: 'Monthly care', days: null, hours: null, amount: total }]), total, manager]);
+      await pg.query(`insert into payments(receipt,centre_id,family_id,amount,method,reference,received_on,received_by,created_at,banked_at,banked_by,bank_reference) select $1,$2,$3,$4,'mobile_money',$5,$6::text::date,$7,$6::text::timestamptz,$6::text::timestamptz,m.id,'SAMPLE' from members m where m.role = 'owner'`, [`RCT-MAIN-${tag}-${String(i + 1).padStart(3, '0')}`, A, f.id, total, `SAMPLE-${tag}-${i}`, on('0' + (3 + (i % 5))), manager]);
+    }
+    for (const [cat, what, amount, d] of [['salaries', 'Staff pay', 1900000 + back * 30000, '28'], ['rent', 'Rent', 900000, '02'], ['food', 'Market and milk', 480000 + ((back * 41) % 7) * 25000, '15']]) await say('owner', 'record_spending', { p_centre: A, p_category: cat, p_description: what, p_amount: amount, p_paid_on: on(d), p_receipt: `SAMPLE-${tag}-${cat}` });
+  }
+  await say('owner', 'record_spending', { p_centre: A, p_category: 'rent', p_description: 'Rent', p_amount: 900000, p_paid_on: day.slice(0, 8) + '01', p_receipt: 'SAMPLE-RENT' });
+  await say('owner', 'record_spending', { p_centre: A, p_category: 'food', p_description: 'Market and milk', p_amount: 510000, p_paid_on: day.slice(0, 8) + '01', p_receipt: 'SAMPLE-FOOD' });
+  const soon = await rpc('mgr', 'issue_invoices', { p_centre: A, p_cycle: 'monthly', p_up_to: back(1), p_family: kids[0].family_id || (await one('select family_id from children where id = $1', [kids[0].id])).family_id });
+  for (const i of soon) await pg.query('update invoices set due_on = $1 where id = $2', [plus(2), i.id]);
   await add('children', { centre_id: A, first_name: 'Kato', last_name: 'Enquiry', date_of_birth: '2024-06-14', source: 'Referral' });
   await add('children', { centre_id: A, first_name: 'Lena', last_name: 'Waiting', date_of_birth: '2025-06-14', status: 'waitlist' });
 }
