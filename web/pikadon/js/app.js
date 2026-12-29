@@ -1,5 +1,5 @@
 import { render, useState, useEffect, useCallback, useMemo } from '../vendor/preact-htm.js';
-import { html, App, Notice, dayIn, showDay } from './ui.js';
+import { html, App, useApp, Page, Notice, dayIn, showDay } from './ui.js';
 import { db, mode } from './db.js';
 import { Login, NewPassword, NoAccess, Unconfigured } from './screens/login.js';
 import { Today } from './screens/today.js';
@@ -9,9 +9,17 @@ import { Children, Child } from './screens/children.js';
 import { Medicine } from './screens/medicine.js';
 import { Incidents } from './screens/incidents.js';
 import { Settings, ROLES } from './screens/settings.js';
+import { Money } from './screens/money.js';
+import { Staffing } from './screens/staff.js';
+import { Operations } from './screens/operations.js';
+import { Overview } from './screens/owner.js';
+import { Parents } from './screens/parents.js';
+import { Family } from './screens/family.js';
 
-const NAV = [['today', 'Today'], ['register', 'Register'], ['log', 'Daily log'], ['medicine', 'Medicine'], ['children', 'Children'], ['incidents', 'Incidents'], ['settings', 'Settings', true]];
-const SCREENS = { today: Today, register: Register, log: Log, medicine: Medicine, children: Children, incidents: Incidents, settings: Settings };
+// key, label, managers only. The first four also sit in the phone's bottom bar; the rest are under More.
+const NAV = [['today', 'Today'], ['register', 'Register'], ['log', 'Daily log'], ['children', 'Children'], ['medicine', 'Medicine'], ['parents', 'Parents'], ['incidents', 'Incidents'], ['staff', 'Staff'], ['operations', 'Operations'], ['money', 'Money', true], ['overview', 'Overview', true], ['settings', 'Settings', true]];
+const More = () => { const { isManager } = useApp(); return html`<${Page} title="More"><nav class="morelist" aria-label="More">${NAV.slice(4).filter(([, , m]) => !m || isManager).map(([k, t]) => html`<a key=${k} href=${'#/' + k}>${t}</a>`)}</nav><//>`; };
+const SCREENS = { today: Today, register: Register, log: Log, medicine: Medicine, children: Children, incidents: Incidents, money: Money, parents: Parents, staff: Staffing, operations: Operations, overview: Overview, settings: Settings, more: More };
 const CENTRE = 'pikadon.centre';
 
 function useRoute() {
@@ -46,14 +54,16 @@ function Shell() {
   const [error, setError] = useState('');
   const [centreId, setCentreId] = useState(() => localStorage.getItem(CENTRE));
   const [message, setMessage] = useState('');
-  const [page = '', id] = useRoute();
+  const [asParent, setAsParent] = useState(false);
+  const [page = '', id, part] = useRoute();
 
   const refresh = useCallback(async () => {
     try {
       const [me] = await db.rpc('claim_membership');
-      if (!me) { setBase({ me: null }); return; }
+      const family = await db.rpc('parent_home');
+      if (!me) { setBase({ me: null, family }); setError(''); return; }
       const [centres, allRooms, members] = await Promise.all([db.select('centres', { order: 'name' }), db.select('rooms', { order: 'min_age_months' }), db.select('members', { order: 'full_name' })]);
-      setBase({ me, centres, allRooms, members }); setError('');
+      setBase({ me, family, centres, allRooms, members }); setError('');
     } catch (e) { setError(e.message); }
   }, []);
   useEffect(() => { refresh(); const t = setInterval(() => !document.hidden && refresh(), 300000); return () => clearInterval(t); }, []);
@@ -67,16 +77,17 @@ function Shell() {
   }), [base, centre]);
 
   if (!base) return error ? html`<${NoAccess} error=${error} onRetry=${refresh} />` : html`<p class="boot">Opening Pikadon…</p>`;
+  const signOut = () => { location.hash = ''; db.auth.signOut(); };
+  if (base.family?.children.length && (asParent || !base.me)) return html`<${Family} first=${base.family} onSignOut=${signOut} onBack=${base.me && (() => setAsParent(false))} />`;
   if (!base.me || !centre) return html`<${NoAccess} onRetry=${refresh} />`;
   const now = SCREENS[page] ? page : 'today', Screen = SCREENS[now];
-  const signOut = () => { location.hash = ''; db.auth.signOut(); };
   return html`<${App.Provider} value=${ctx}>
     <div class="shell"><aside class="side"><div class="brand"><img src="icon.svg" alt="" />Pikadon</div>
-        <nav class="nav" aria-label="Main">${NAV.filter(([, , managers]) => !managers || ctx.isManager).map(([k, t]) => html`<a key=${k} class=${k} href=${'#/' + k} aria-current=${now === k ? 'page' : undefined}>${t}</a>`)}</nav>
-        <div class="whoami"><b>${base.me.full_name}</b><p class="muted">${ROLES[base.me.role]}</p><button class="link" onClick=${signOut}>Sign out</button></div></aside>
+        <nav class="nav" aria-label="Main">${[...NAV.filter(([, , managers]) => !managers || ctx.isManager), ['more', 'More']].map(([k, t], i) => html`<a key=${k} class=${k === 'more' ? 'onphone' : i > 3 ? 'offphone' : ''} href=${'#/' + k} aria-current=${now === k || (k === 'more' && NAV.findIndex(([n]) => n === now) > 3) ? 'page' : undefined}>${t}</a>`)}</nav>
+        <div class="whoami"><b>${base.me.full_name}</b><p class="muted">${ROLES[base.me.role]}</p>${base.family?.children.length > 0 && html`<p><button class="link" onClick=${() => setAsParent(true)}>My children</button></p>`}<button class="link" onClick=${signOut}>Sign out</button></div></aside>
       <div>${mode === 'demo' && html`<div class="demo">Demo with sample data. Nothing here is a real child.</div>`}<div class="top">${base.centres.length > 1 ? html`<select aria-label="Centre" value=${centre.id} onChange=${(e) => { localStorage.setItem(CENTRE, e.target.value); setCentreId(e.target.value); if (id) location.hash = '#/' + now; }}>${base.centres.map((c) => html`<option value=${c.id}>${c.name}</option>`)}</select>` : html`<b>${centre.name}</b>`}
-          <span class="muted today">${showDay(dayIn(centre.timezone), { weekday: 'long', day: 'numeric', month: 'long' })}</span><span class="me actions">${ctx.isManager && html`<a href="#/settings">Settings</a>`}<button class="link" onClick=${signOut}>Sign out</button></span></div>
-        <main key=${centre.id + now + (id || '')}>${error && html`<${Notice} tone="warn">${error}<//>`}${now === 'children' && id ? html`<${Child} id=${id} />` : html`<${Screen} />`}</main></div></div>
+          <span class="muted today">${showDay(dayIn(centre.timezone), { weekday: 'long', day: 'numeric', month: 'long' })}</span><span class="me actions"><button class="link" onClick=${signOut}>Sign out</button></span></div>
+        <main key=${centre.id + now + (id || '')}>${error && html`<${Notice} tone="warn">${error}<//>`}${now === 'children' && id ? html`<${Child} id=${id} part=${part} />` : html`<${Screen} part=${id} />`}</main></div></div>
     ${message && html`<div class="toast" role="status">${message}</div>`}<//>`;
 }
 

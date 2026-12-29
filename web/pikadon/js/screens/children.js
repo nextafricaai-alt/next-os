@@ -4,6 +4,8 @@ import { db, selectIn } from '../db.js';
 import { Timeline } from './log.js';
 import { ChildMedicine } from './medicine.js';
 import { reasonText } from '../day.js';
+import { ChildFees } from './money.js';
+import { ChildMilestones } from './parents.js';
 
 export const STATUS = { enquiry: 'Enquiry', waitlist: 'Waiting list', enrolled: 'Enrolled', left: 'Left' };
 const TONE = { enrolled: 'good', waitlist: 'info', enquiry: 'warn', left: '' };
@@ -42,10 +44,10 @@ export function Children() {
         <${Field} label="Start as" name="status" type="select" options=${[['enquiry', 'Enquiry'], ['waitlist', 'Waiting list']]} /><${Field} label="How they found us" name="source" type="select" options=${SOURCES} /></div><//>`}<//>`;
 }
 
-export function Child({ id }) {
+export function Child({ id, part }) {
   const { centre, centres, rooms, isManager, memberName, toast } = useApp();
   const [modal, setModal] = useState(null);
-  const [view, setView] = useState('file');
+  const [view, setView] = useState(part || 'file');
   const data = useLoad(async () => {
     const mine = [['child_id', 'eq', id]];
     const [[c], allergies, contacts] = await Promise.all([db.select('children', { filters: [['id', 'eq', id]] }), db.select('child_allergies', { filters: mine }), db.select('child_contacts', { filters: mine, order: 'full_name' })]);
@@ -71,11 +73,11 @@ export function Child({ id }) {
       ${blocked.length > 0 && html`<${Notice} tone="bad"><b>Must not collect:</b> ${blocked.map((k) => `${k.full_name} (${k.relationship})`).join(', ')}<//>`}
       ${c.custody_note && html`<${Notice} tone="bad"><b>Custody note:</b> ${c.custody_note}<//>`}
       ${c.status !== 'enrolled' && c.status !== 'left' && gaps.length > 0 && html`<${Notice}><b>Needed before enrolling:</b> ${gaps.join(', ')}.<//>`}
-      <${Tabs} label="Section" value=${view} onChange=${setView} items=${[['file', 'File'], ['medicine', 'Medicine'], ['days', 'Attendance and daily log']]} />
-      ${view === 'medicine' ? html`<${ChildMedicine} child=${c} contacts=${contacts} allergies=${allergies} tz=${its.timezone} />` : view === 'days' ? html`<${Days} child=${c} tz=${its.timezone} memberName=${memberName} />` : html`
+      <${Tabs} label="Section" value=${view} onChange=${setView} items=${[['file', 'File'], ['medicine', 'Medicine'], ['milestones', 'Milestones'], ['days', 'Attendance and daily log'], ...(isManager ? [['fees', 'Fees']] : [])]} />
+      ${view === 'medicine' ? html`<${ChildMedicine} child=${c} contacts=${contacts} allergies=${allergies} tz=${its.timezone} />` : view === 'milestones' ? html`<${ChildMilestones} child=${c} its=${its} />` : view === 'fees' ? html`<${ChildFees} child=${c} its=${its} />` : view === 'days' ? html`<${Days} child=${c} tz=${its.timezone} memberName=${memberName} />` : html`
       <${Panel} title="Parents and people who can collect" flush actions=${isManager && html`<button onClick=${() => setModal({ type: 'contact' })}>Add person</button>`}>
         ${contacts.length ? html`<table class="cards"><thead><tr><th>Name</th><th>Phone</th><th>Role</th><th>Collecting</th><th></th></tr></thead><tbody>${contacts.map((k) => html`<tr key=${k.id}>
-          <td><span class="name">${k.full_name}</span><small>${k.relationship}</small></td><td><${Phone} n=${k.phone} /></td><td>${[k.is_guardian && 'Parent or guardian', k.is_emergency && 'Emergency contact'].filter(Boolean).join(', ')}</td>
+          <td><span class="name">${k.full_name}</span><small>${k.relationship}</small></td><td><${Phone} n=${k.phone} /></td><td>${[k.is_guardian && 'Parent or guardian', k.is_emergency && 'Emergency contact', k.app_access && 'Uses the parent app'].filter(Boolean).join(', ')}</td>
           <td data-l="Collecting">${k.collection === 'blocked' ? html`<${Badge} tone="bad">Must not collect<//>` : k.collection === 'allowed' ? html`<${Badge} tone="good">Can collect<//><small>${k.id_seen ? 'ID on file' : 'No ID on file'}</small>` : 'No'}</td>
           <td class="right">${isManager && html`<div class="actions"><button onClick=${() => setModal({ type: 'contact', row: k })}>Edit</button><button onClick=${() => remove('child_contacts', k, k.full_name)}>Remove</button></div>`}</td></tr>`)}</tbody></table>` : html`<${Empty}>Nobody added yet.<//>`}<//>
       <div class="cols"><${Panel} title="Health" actions=${edit('health')}><dl class="facts">
@@ -133,7 +135,8 @@ const AllergyForm = ({ child, row, onClose }) => {
 };
 
 const ContactForm = ({ child, row, onClose }) => html`<${FormModal} title=${row ? 'Edit person' : 'Add person'} onClose=${onClose} onSubmit=${async (v) => {
-    const r = { full_name: v.name, relationship: v.rel, phone: v.phone, email: orNull(v.email), is_guardian: v.guardian, is_emergency: v.emergency, collection: v.collection, id_seen: v.idseen, note: orNull(v.note) };
+    const r = { full_name: v.name, relationship: v.rel, phone: v.phone, email: orNull(v.email), is_guardian: v.guardian, is_emergency: v.emergency, collection: v.collection, id_seen: v.idseen, note: orNull(v.note), app_access: v.app, sees_fees: v.app && v.fees };
+    if (r.app_access && (!r.is_guardian || r.collection === 'blocked')) throw new Error('Only a parent or guardian who is not blocked can use the parent app.');
     if (r.collection === 'blocked' && r.is_emergency) throw new Error('Someone who must not collect cannot be an emergency contact.');
     if (row) await db.update('child_contacts', row.id, r); else await db.insert('child_contacts', { child_id: child, ...r });
     return 'Saved.'; }}><div class="form">
@@ -141,7 +144,8 @@ const ContactForm = ({ child, row, onClose }) => html`<${FormModal} title=${row 
   <${Field} label="Phone" name="phone" type="tel" value=${row?.phone} required /><${Field} label="Email" name="email" type="email" value=${row?.email} />
   <${Field} type="check" name="guardian" label="Parent or guardian" value=${row?.is_guardian} /><${Field} type="check" name="emergency" label="Emergency contact" value=${row?.is_emergency} />
   <${Field} label="Collecting the child" name="collection" type="select" value=${row?.collection || 'no'} options=${[['no', 'Not on the pickup list'], ['allowed', 'Can collect'], ['blocked', 'Must not collect']]} />
-  <${Field} type="check" name="idseen" label="ID seen and copy on file" value=${row?.id_seen} /><${Field} label="Note" name="note" value=${row?.note} wide /></div><//>`;
+  <${Field} type="check" name="idseen" label="ID seen and copy on file" value=${row?.id_seen} /><${Field} label="Note" name="note" value=${row?.note} wide />
+  <${Field} type="check" name="app" label="Can use the parent app" hint="They sign in with the email above and see this child only." value=${row?.app_access} /><${Field} type="check" name="fees" label="Can see invoices" value=${row?.sees_fees} /></div><//>`;
 
 function Days({ child, tz, memberName }) {
   const today = dayIn(tz);

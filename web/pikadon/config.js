@@ -3,3 +3,7 @@
 // Never put the service_role key here.
 export const SUPABASE_URL = '';
 export const SUPABASE_ANON_KEY = '';
+
+// Optional. The NEXT server that writes Nia's summaries for owners. Leave empty to turn them off.
+// It must also be allowed under connect-src in index.html (the NEXT address already is).
+export const NIA_URL = '';

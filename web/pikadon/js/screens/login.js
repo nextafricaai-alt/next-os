@@ -15,7 +15,7 @@ export function Login() {
       await db.auth.signUp(v.email, v.password);
       return 'Check your email and open the link to finish. If you already have a login, sign in or reset your password.';
     }} foot=${html`${view !== 'in' && html`<button class="link" onClick=${() => setView('in')}>Back to sign in</button>`}${view === 'in' && html`<button class="link" onClick=${() => setView('up')}>First time here? Set up your login</button><button class="link" onClick=${() => setView('forgot')}>Forgot your password?</button>`}`}>
-    ${view === 'up' && html`<p class="muted">Use the email your manager added for you.</p>`}
+    ${view === 'up' && html`<p class="muted">Use the email the centre has for you. Parents: ask the centre to switch on your access first.</p>`}
     <${Field} label="Email" name="email" type="email" autocomplete="username" required />
     ${view !== 'forgot' && html`<${Field} label="Password" name="password" type="password" minlength=${view === 'up' ? 10 : undefined} autocomplete=${view === 'up' ? 'new-password' : 'current-password'} required hint=${view === 'up' ? 'At least 10 characters.' : undefined} />`}
     ${view === 'up' && html`<${Field} label="Repeat password" name="again" type="password" autocomplete="new-password" required />`}<//>`;
@@ -46,5 +46,5 @@ function DemoLogin() {
 }
 
 export const Unconfigured = () => html`<${Frame}><h1>Not set up yet</h1><p>Pikadon has not been connected to its database.</p><//>`;
-export const NoAccess = ({ error, onRetry }) => html`<${Frame}><h1>${error ? 'Could not open Pikadon' : 'No access'}</h1><p>${error || 'Your login is not linked to a centre. Ask your manager to check that they added this exact email.'}</p>
+export const NoAccess = ({ error, onRetry }) => html`<${Frame}><h1>${error ? 'Could not open Pikadon' : 'No access'}</h1><p>${error || 'Your login is not linked to a centre or a child. Ask the centre to check that they have this exact email and that your access is on.'}</p>
   <button onClick=${onRetry}>Try again</button><button onClick=${() => db.auth.signOut()}>Sign out</button><//>`;

@@ -1,6 +1,6 @@
 // All data access. Uses Supabase, or the local demo server when running on this computer
 // with no project configured. Screens never know which one is in use.
-import { SUPABASE_URL, SUPABASE_ANON_KEY } from '../config.js';
+import { SUPABASE_URL, SUPABASE_ANON_KEY, NIA_URL } from '../config.js';
 
 const LOCAL = ['localhost', '127.0.0.1'].includes(location.hostname);
 export const mode = SUPABASE_URL ? 'live' : LOCAL ? 'demo' : 'unconfigured';
@@ -47,6 +47,12 @@ function liveDb() {
     update: (table, id, row) => changed(sb.from(table).update(row).eq('id', id).select()),
     remove: (table, id) => changed(sb.from(table).delete().eq('id', id).select()),
     rpc: (name, args = {}) => run(sb.rpc(name, args)),
+    photo: {
+      add: (id, blob) => run(sb.storage.from('photos').upload(id + '.jpg', blob, { contentType: 'image/jpeg' })),
+      get: async (id) => URL.createObjectURL(await run(sb.storage.from('photos').download(id + '.jpg'))),
+      remove: (id) => run(sb.storage.from('photos').remove([id + '.jpg'])),
+    },
+    token: async () => (await sb.auth.getSession()).data.session?.access_token,
     auth: {
       onChange: (fn) => sb.auth.onAuthStateChange((event, session) => fn(event, session?.user || null)),
       signIn: (email, password) => run(sb.auth.signInWithPassword({ email, password })),
@@ -79,6 +85,11 @@ function demoDb() {
     update: (table, id, row) => as({ op: 'update', table, id, row }),
     remove: (table, id) => as({ op: 'delete', table, id }),
     rpc: (name, args = {}) => as({ op: 'rpc', name, args }),
+    photo: {
+      add: async (id, blob) => as({ op: 'file', name: id + '.jpg', data: await new Promise((ok) => { const r = new FileReader(); r.onload = () => ok(r.result); r.readAsDataURL(blob); }) }),
+      get: (id) => as({ op: 'file', name: id + '.jpg' }),
+      remove: (id) => as({ op: 'file', name: id + '.jpg', remove: true }),
+    },
     auth: {
       onChange: (fn) => { notify = fn; queueMicrotask(() => fn('INITIAL_SESSION', user())); },
       demoUsers: () => call({ op: 'users' }),
@@ -89,6 +100,15 @@ function demoDb() {
 }
 
 export const db = mode === 'live' ? liveDb() : mode === 'demo' ? demoDb() : null;
+
+// A written summary for owners and managers. Only the sign-in is sent; the server reads the totals itself.
+export const askNia = mode === 'live' && NIA_URL ? async () => {
+  let res;
+  try { res = await fetch(NIA_URL.replace(/\/+$/, '') + '/pikadon/summary', { method: 'POST', headers: { Authorization: 'Bearer ' + await db.token() } }); } catch { throw new Error('Nia could not be reached.'); }
+  const out = await res.json().catch(() => ({}));
+  if (!res.ok || !out.text) throw new Error(out.error || 'Nia could not write a summary just now.');
+  return out.text;
+} : null;
 
 // Rows for a list of ids, in batches that keep the request address short.
 export async function selectIn(table, column, ids, opts = {}) {

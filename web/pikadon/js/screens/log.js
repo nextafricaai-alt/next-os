@@ -69,7 +69,7 @@ function EntryForm({ kind, children_: kids, day, onClose, onSaved }) {
     ${kind === 'nappy' && html`<${Choice} legend="Result" name="state" options=${[['wet', 'Wet'], ['soiled', 'Soiled'], ['dry', 'Dry']]} required />`}
     ${kind === 'health' && html`<${Notice}>For an injury or anything serious, also report an <a href="#/incidents">incident</a>.<//>`}
     <${Field} label=${{ activity: 'What did you see?', health: 'What did you notice?', character: 'What happened?', note: 'Note' }[kind] || 'Note'} name="note" type="area" required=${['activity', 'health', 'character', 'note'].includes(kind)}
-      hint=${kind === 'activity' ? 'Be specific: "Built a 6-block tower alone", not "played well".' : undefined} /><//>`;
+      hint=${kind === 'activity' ? 'Parents see this, so do not name other children. Be specific: "Built a 6-block tower alone", not "played well".' : kind === 'health' || kind === 'note' ? 'Only staff see this.' : undefined} /><//>`;
 }
 
 function DayModal({ child, onChanged, onClose }) {

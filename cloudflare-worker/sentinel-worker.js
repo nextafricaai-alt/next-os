@@ -4,6 +4,7 @@ import { deliverPush, deliverPushByStudent, handleParentNotify, handlePushDebug,
 import { sbCount, sbFetch, sbHeaders, sbWrite } from './src/supabase.mjs';
 import { useSupabaseEnv } from './src/sb-key.mjs';
 import { handleHandover } from './src/handover.mjs';
+import { handlePikadon } from './src/pikadon.mjs';
 import { handleNiaDismiss, handleNiaFindings, handleNiaFix, niaRunAll } from './src/nia.mjs';
 import { staffAccounts, staffCreate, staffResetPassword, staffSetActive, staffSetRole } from './src/accounts.mjs';
 import { enc, handleTransportLive, handleTransportMark, handleTransportMarkArrived, handleTransportPing, handleTransportSetStop, handleTransportSettingsSave, handleTransportStudentRemove, handleTransportStudentSave, handleTransportTripEnd, handleTransportTripStart, handleTransportTrips, handleTransportVanDelete, handleTransportVanSave } from './src/transport.mjs';
@@ -196,6 +197,8 @@ export default {
     }
     // Handover packages do their own, always-enforced checks (src/handover.mjs).
     if (url.pathname.startsWith('/handover/')) return handleHandover(request, env, url, cors);
+    // Pikadon link: its own, always-enforced checks (src/pikadon.mjs).
+    if (url.pathname.startsWith('/pikadon/')) return handlePikadon(request, env, url, cors, niaGenerate);
     // Auth gate for school-data routes (audit C3). Returns a Response only
     // when AUTH_MODE = "enforce" and the caller is not allowed.
     const gated = await authGate(request, env, url, cors);

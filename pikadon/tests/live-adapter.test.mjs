@@ -14,7 +14,7 @@ before(async () => {
   const dir = mkdtempSync(path.join(tmpdir(), 'pikadon-'));
   mkdirSync(path.join(dir, 'js'));
   writeFileSync(path.join(dir, 'package.json'), '{"type":"module"}');
-  writeFileSync(path.join(dir, 'config.js'), `export const SUPABASE_URL='https://test.supabase.co'; export const SUPABASE_ANON_KEY='anon';`);
+  writeFileSync(path.join(dir, 'config.js'), `export const SUPABASE_URL='https://test.supabase.co'; export const SUPABASE_ANON_KEY='anon'; export const NIA_URL='https://nia.test/';`);
   copyFileSync(path.join(WEB, 'js/db.js'), path.join(dir, 'js/db.js'));
   globalThis.fetch = async (url, init = {}) => {
     calls.push({ url: new URL(String(url)), init });
@@ -63,4 +63,13 @@ test('database messages reach the screen, technical ones are translated', async 
   assert.equal(calls.at(-1).url.pathname, '/rest/v1/rpc/sign_out');
   reply = () => [403, { message: 'new row violates row-level security policy', code: '42501' }];
   await assert.rejects(mod.db.insert('rooms', {}), /do not have permission/);
+});
+
+test('asking Nia sends no data, and a failure is reported plainly', async () => {
+  calls = []; reply = () => [200, { text: 'All fine.' }];
+  assert.equal(await mod.askNia(), 'All fine.');
+  assert.equal(calls.at(-1).url.href, 'https://nia.test/pikadon/summary');
+  assert.equal(calls.at(-1).init.body, undefined);
+  reply = () => [503, { error: 'Nia is not connected to Pikadon yet.' }];
+  await assert.rejects(mod.askNia(), /not connected/);
 });

@@ -18,10 +18,18 @@ const SUPABASE_STUB = `
     $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
 `;
 
+const STORAGE_STUB = `
+  create schema if not exists storage; grant usage on schema storage to anon, authenticated;
+  create table if not exists storage.buckets (id text primary key, name text, public boolean, file_size_limit bigint, allowed_mime_types text[]);
+  create table if not exists storage.objects (id uuid primary key default gen_random_uuid(), bucket_id text, name text, data text, unique (bucket_id, name));
+  alter table storage.objects enable row level security; grant all on storage.objects to anon, authenticated;
+`;
+
 export async function openDb(dir) {
   const pg = await PGlite.create(dir);
   const ready = (await pg.query(`select to_regclass('public.children') is not null as ok`)).rows[0].ok;
   if (!ready) await pg.exec(SUPABASE_STUB);
+  await pg.exec(STORAGE_STUB);
   // Remember what has run, so an existing demo picks up new files and keeps its data.
   await pg.exec('create table if not exists auth.applied (file text primary key)');
   if (ready) await pg.exec("insert into auth.applied select '001_phase1.sql' on conflict do nothing");
@@ -67,6 +75,12 @@ export function runAs(pg, userId, req) {
       return (await tx.query(`select to_jsonb(${call}) as v`, p)).rows[0].v;
     }
 
+    if (req.op === 'file') {                               // stands in for Supabase Storage, under its real policies
+      const at = ['photos', req.name];
+      if (req.data) return (await tx.query('insert into storage.objects (bucket_id, name, data) values ($1, $2, $3) returning name', [...at, req.data])).rows[0].name;
+      if (req.remove) return (await tx.query('delete from storage.objects where bucket_id = $1 and name = $2 returning name', at)).rows.length;
+      return (await tx.query('select data from storage.objects where bucket_id = $1 and name = $2', at)).rows[0]?.data || null;
+    }
     const table = 'public.' + id(req.table);
     if (req.op === 'select') {
       const params = [];

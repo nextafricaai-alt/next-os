@@ -512,7 +512,24 @@
     });
     return Array.from(unique.values());
   }
+  // Pikadon's own totals (operators only). Until it is connected this answers with an error and the card stays as it is.
+  var _pikadon = null;
+  function fetchPikadon(){
+    return fetch(NIA + '/pikadon/fleet').then(function(r){ return r.ok ? r.json() : null; }).then(function(d){
+      var c = d && Array.isArray(d.centres) ? d.centres : []; if (!c.length) return;
+      var sum = function(k){ return c.reduce(function(n, x){ return n + (Number(x[k]) || 0); }, 0); };
+      var urgent = sum('expired') + sum('parents_not_told') + sum('doses_unsettled'), late = sum('families_overdue_21') + sum('drills_late') + sum('expiring_15');
+      var title = urgent ? urgent + ' safety or licence item' + (urgent > 1 ? 's need' : ' needs') + ' action' : late ? late + ' item' + (late > 1 ? 's' : '') + ' to follow up' : 'Nothing urgent';
+      _pikadon = { health: urgent ? 'repair' : late ? 'advisory' : 'healthy', lastSignalAt: 'just now', currency: c[0].currency, appUrl: 'pikadon/',
+        kpis: { revenue: sum('received_month'), expenses: sum('spent_month') },
+        verticalKpis: { centres: c.length, enrolled: sum('enrolled'), presentToday: sum('came_today'), attendanceRate: sum('expected_today') ? sum('came_today') / sum('expected_today') : null, familiesOverdue: sum('families_overdue_21'), amountOverdue: sum('overdue'), unreadMessages: sum('unread_messages'), licencesExpired: sum('expired') },
+        latest: { severity: urgent || late ? 'warn' : 'info', title: title, summary: c.length + ' centre' + (c.length > 1 ? 's' : '') + ', ' + sum('enrolled') + ' children enrolled.' } };
+      try { window.dispatchEvent(new CustomEvent('osdata:fleet', { detail: { source: 'pikadon' } })); } catch(e){}
+    }).catch(function(){});
+  }
+  function withPikadon(list){ return _pikadon ? list.map(function(t){ return isPikadon(t) ? Object.assign({}, t, _pikadon) : t; }) : list; }
   function doFetch(){
+    fetchPikadon();
     return fetch(NIA + '/fleet').then(function(r){ return r.ok ? r.json() : null; }).then(function(d){
       if (d && Array.isArray(d.tenants) && d.tenants.length){
         _live = normalizeFleetTenants(d.tenants);
@@ -538,9 +555,9 @@
           var pikadonIndex = merged.findIndex(t => isPikadon(t));
           merged.splice(pikadonIndex >= 0 ? pikadonIndex + 1 : Math.min(1, merged.length), 0, sembule);
         }
-        return normalizeFleetTenants(merged);
+        return withPikadon(normalizeFleetTenants(merged));
       }
-      return normalizeFleetTenants(defaultTenants); 
+      return withPikadon(normalizeFleetTenants(defaultTenants)); 
     };
     window.OS_DATA.fleetSource = function(){ return _live ? 'live' : 'seed'; };
     window.OS_DATA.refreshFleet = doFetch;
@@ -3994,7 +4011,7 @@ const FleetPage = ({ onNavigate }) => {
   const handleOpen = (tenant) => {
     // Individual childcare centers open in standalone app
     if (tenant.vertical === 'childcare') {
-      var _c = 'childcare-app.html';
+      var _c = tenant.appUrl || 'childcare-app.html';
       window.open(_c, '_blank', 'noopener,noreferrer');
       return;
     }

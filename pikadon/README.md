@@ -1,7 +1,13 @@
 # Pikadon
 
-Runs a childcare centre day to day. Phase 1: children's files, enrolment, sign-in and sign-out,
-daily log, medication, absences, incidents, rooms and staff access.
+Runs one or more childcare centres.
+
+- **Every day:** children's files, enrolment, sign-in and sign-out, daily log, medicine, absences, incidents.
+- **Money:** prices, invoices worked out from attendance, payments, receipts, reminders.
+- **Parents:** their own login with daily updates, photos, messages, milestones and invoices.
+- **Staff:** rota with cover, clock-in, leave, hours for payroll.
+- **Operations:** menu and allergy check, cleaning, stock, spending approval, repairs, drills.
+- **Overview:** all centres side by side, finance and budget, licences, optional Nia summary and NEXT OS link.
 
 | Folder | What it holds |
 |---|---|
@@ -29,7 +35,8 @@ Open http://localhost:3100 and choose a person. The data is invented and stays i
 3. **Authentication > URL Configuration:** add the app's address, for example
    `https://nextos.nextafrica.ai/pikadon/`, as the Site URL and as a Redirect URL.
 4. **Authentication > SMTP:** connect your own email sender. Supabase's built-in one only suits testing.
-5. **SQL Editor:** run `supabase/001_phase1.sql`, then `supabase/002_medication.sql`, once each.
+5. **SQL Editor:** run each file in `supabase/` once, in number order, from `001_phase1.sql` to `006_owner.sql`.
+   `004_parents.sql` also creates the private `photos` storage bucket. Check under **Storage** that it says Private.
 6. **Create the first owner.** Change the four values, then run:
 
    ```sql
@@ -42,6 +49,29 @@ Open http://localhost:3100 and choose a person. The data is invented and stays i
 7. **Settings > API:** copy the project URL and the anon (public) key into `web/pikadon/config.js`.
    Never use the `service_role` key.
 8. Deploy, open the app, choose **First time here?** and use the owner's email. Then add rooms and staff in Settings.
-9. Turn on database backups before entering real children.
+9. Set prices in **Settings > Prices**, and add licences in **Overview > Licences**.
+10. To let a parent in, open the child's contact, add the parent's email and tick app access. They choose
+    **First time here?** with that same email.
+11. Turn on database backups before entering real children.
 
 Before real use, set each room's children-per-staff number to your regulator's limit.
+
+## Good to know
+
+- Reminders open WhatsApp or SMS with the text filled in. A person presses send; Pikadon sends nothing by itself.
+- Parents are not alerted about new messages or photos. They see them when they open the app.
+- Pikadon records payments. It does not take money online.
+- Payroll gives hours and leave only, not pay, tax or NSSF.
+- The menu check matches allergy names and common other names. Kitchen staff must still read the ingredients.
+
+## Optional: NEXT OS and Nia
+
+NEXT OS receives totals only, never a name. This needs the NEXT Worker to be deployed with
+`cloudflare-worker/src/pikadon.mjs`.
+
+1. In Pikadon, open **Overview > NEXT OS** as an owner and make a key.
+2. In `cloudflare-worker`, add three secrets with `npx wrangler secret put NAME --name nextos-sentinel`:
+   `PIKADON_URL` and `PIKADON_ANON_KEY` (as in `config.js`), and `PIKADON_LINK_KEY` (the key from step 1).
+3. Deploy the Worker: `npx wrangler deploy --config wrangler.toml`.
+4. For Nia summaries, set `NIA_URL` in `web/pikadon/config.js` to the Worker's address. Totals and centre names are
+   sent to the AI service the Worker uses. Without this, the plain list of actions still works.
