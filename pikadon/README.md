@@ -3,10 +3,12 @@
 Runs one or more childcare centres.
 
 - **Every day:** children's files, enrolment, sign-in and sign-out, daily log, medicine, absences, incidents.
-- **Money:** prices, invoices worked out from attendance, payments, receipts, reminders.
+- **Money:** prices, invoices worked out from attendance, payments, receipts, statements, money in and out, reminders.
 - **Parents:** their own login with daily updates, photos, messages, milestones and invoices.
 - **Staff:** rota with cover, clock-in, leave, hours for payroll.
 - **Operations:** menu and allergy check, cleaning, stock, spending approval, repairs, drills.
+- **Progress:** skills by age, goals, reports to parents. A person trained in early childhood should check the skills list first.
+- **Reminders:** fees, services, medicine, cards and your own notes appear in the parent's app; staff message anyone not on it.
 - **Overview:** all centres side by side, finance and budget, licences, optional Nia summary and NEXT OS link.
 
 | Folder | What it holds |
@@ -23,7 +25,7 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:3100 and choose a person. The data is invented and stays in `pikadon/.demo-data-7` (the number is how many SQL files there are).
+Open http://localhost:3100 and choose a person. The data is invented and stays in `pikadon/.demo-data-8` (the number is how many SQL files there are).
 `node dev-server.mjs --reset` starts again. `npm test` runs the tests.
 
 ## Go live
@@ -35,7 +37,7 @@ Open http://localhost:3100 and choose a person. The data is invented and stays i
 3. **Authentication > URL Configuration:** add the app's address, for example
    `https://nextos.nextafrica.ai/pikadon/`, as the Site URL and as a Redirect URL.
 4. **Authentication > SMTP:** connect your own email sender. Supabase's built-in one only suits testing.
-5. **SQL Editor:** run each file in `supabase/` once, in number order, from `001_phase1.sql` to `007_premium.sql`.
+5. **SQL Editor:** run each file in `supabase/` once, in number order, from `001_phase1.sql` to `008_progress_reminders.sql`.
    `004_parents.sql` also creates the private `photos` storage bucket. Check under **Storage** that it says Private.
 6. **Create the first owner.** Change the four values, then run:
 

@@ -7,6 +7,9 @@ import { SITE_URL } from '../../config.js';
 import { KINDS, entryText } from '../day.js';
 import { Thread, Photo, AREAS, LEVELS } from './parents.js';
 import { FamilyServices, Passes, Rhythm, Keepsake } from './family-extras.js';
+import { FamilyProgress } from './progress.js';
+import { FamilyReminders } from './reminders.js';
+import { Statement } from './finance.js';
 import { cash, InvoicePaper, ReceiptPaper, PayState } from './money.js';
 
 export function Family({ first, onSignOut, onBack, theme }) {
@@ -16,14 +19,15 @@ export function Family({ first, onSignOut, onBack, theme }) {
   const h = home.data || first, kid = h.children.find((c) => c.id === pick) || h.children[0];
   const ctx = useMemo(() => ({ toast: setMessage }), []);
   if (!kid) return html`<div class="login"><div class="sheet"><h1>No access</h1><p>The centre has switched off your access. Please call them.</p><button onClick=${onSignOut}>Sign out</button></div></div>`;
-  const tabs = [['day', 'Day'], ['messages', 'Messages', kid.unread || undefined], ['services', 'Services'], ['pickup', 'Pickup pass'], ['memories', 'Memories'], ...(kid.fees ? [['money', 'Invoices']] : [])];
-  const now = tabs.some(([k]) => k === tab) ? tab : 'day', View = { day: Day, messages: Talk, services: FamilyServices, pickup: Passes, memories: Memories, money: Bills }[now];
+  const tabs = [['day', 'Day'], ['progress', 'Progress'], ['messages', 'Messages', kid.unread || undefined], ['services', 'Services'], ['pickup', 'Pickup pass'], ['memories', 'Memories'], ...(kid.fees ? [['money', 'Invoices']] : [])];
+  const now = tabs.some(([k]) => k === tab) ? tab : 'day', View = { day: Day, progress: FamilyProgress, messages: Talk, services: FamilyServices, pickup: Passes, memories: Memories, money: Bills }[now];
   return html`<${App.Provider} value=${ctx}>${mode === 'demo' && html`<div class="demo">Demo with sample data. Nothing here is a real child.</div>`}
     <div class="top"><${Logo} slim /><div class="actions">${theme}${onBack && html`<button class="link" onClick=${onBack}>Staff view</button>`}<button class="link" onClick=${onSignOut}>Sign out</button></div></div>
     <main class="family">${home.error && html`<${Notice} tone="warn">This page may be out of date. ${home.error.message}<//>`}
       ${h.children.length > 1 && html`<${Tabs} label="Child" value=${kid.id} onChange=${setPick} items=${h.children.map((c) => [c.id, c.name])} />`}
       <header class="page-head hero"><${Dots} /><${Face} name=${kid.name} big /><div class="grow"><h1>${kid.name}</h1><p class="muted">${[kid.room, kid.centre.name].filter(Boolean).join(', ')} <${Phone} n=${kid.centre.phone} /></p></div></header>
       ${h.notices.map((n) => html`<${Notice} key=${n.id}><b>${n.title}</b><br /><span class="pre">${n.body}</span><br /><small>${n.centre}, ${showAt(kid.centre.timezone, n.sent_at)}</small><//>`)}
+      <${FamilyReminders} many=${h.children.length > 1} />
       <${Tabs} label="Section" value=${now} onChange=${setTab} items=${tabs} /><div key=${kid.id + now}><${View} kid=${kid} tz=${kid.centre.timezone} onRead=${() => kid.unread && home.reload()} /></div>${SITE_URL && html`<p class="muted"><a href=${SITE_URL}>Pikadon website</a></p>`}</main>
     ${message && html`<div class="toast" role="status">${message}</div>`}<//>`;
 }
@@ -61,8 +65,8 @@ function Steps({ kid }) {
 function Bills({ kid, tz }) {
   const data = useLoad(() => db.rpc('parent_money', { p_child: kid.id }), []), [open, setOpen] = useState(null);
   const m = (n) => cash(kid.centre, n);
-  return html`<${Loaded} of=${data}>${(d) => html`<${Panel}><p class="muted">${d.balance < 0 ? 'In credit' : 'Balance to pay'}</p><p class="big">${m(Math.abs(d.balance))}</p>${d.balance > 0 && d.invoices[0]?.pay_to && html`<p class="pre"><b>How to pay</b><br />${d.invoices[0].pay_to}</p>`}<//>
+  return html`<${Loaded} of=${data}>${(d) => html`<${Panel}><p class="muted">${d.balance < 0 ? 'In credit' : 'Balance to pay'}</p><p class="big">${m(Math.abs(d.balance))}</p>${d.balance > 0 && d.invoices[0]?.pay_to && html`<p class="pre"><b>How to pay</b><br />${d.invoices[0].pay_to}</p>`}${d.invoices.length > 0 && html`<p class="after"><button onClick=${() => setOpen({ all: true })}>Open statement</button></p>`}<//>
     <${Panel} title="Invoices" flush>${d.invoices.length ? html`<table class="cards"><tbody>${d.invoices.map((i) => html`<tr key=${i.id}><td><span class="name">${i.number}</span><small>${showDay(i.issued_on)}</small></td><td>${m(i.total)}</td><td><${PayState} i=${i} today=${dayIn(tz)} m=${m} /></td><td class="right"><button onClick=${() => setOpen({ i })}>Open</button></td></tr>`)}</tbody></table>` : html`<${Empty}>No invoices yet.<//>`}<//>
     <${Panel} title="Payments received" flush>${d.payments.length ? html`<table class="cards"><tbody>${d.payments.map((p) => html`<tr key=${p.id}><td><span class="name">${p.receipt}</span><small>${showDay(p.received_on)}</small></td><td>${m(p.amount)}</td><td class="right"><button onClick=${() => setOpen({ p })}>Receipt</button></td></tr>`)}</tbody></table>` : html`<${Empty}>No payments yet.<//>`}<//>
-    ${open?.i && html`<${InvoicePaper} i=${open.i} centre=${kid.centre} onClose=${() => setOpen(null)} />`}${open?.p && html`<${ReceiptPaper} p=${open.p} name=${d.name} balance=${d.balance} centre=${kid.centre} onClose=${() => setOpen(null)} />`}`}<//>`;
+    ${open?.all && html`<${Statement} name=${d.name} invoices=${d.invoices} payments=${d.payments} centre=${kid.centre} today=${dayIn(tz)} onClose=${() => setOpen(null)} />`}${open?.i && html`<${InvoicePaper} i=${open.i} centre=${kid.centre} onClose=${() => setOpen(null)} />`}${open?.p && html`<${ReceiptPaper} p=${open.p} name=${d.name} balance=${d.balance} centre=${kid.centre} onClose=${() => setOpen(null)} />`}`}<//>`;
 }

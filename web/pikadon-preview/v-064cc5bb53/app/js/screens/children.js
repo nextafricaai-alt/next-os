@@ -7,7 +7,7 @@ import { ChildMedicine } from './medicine.js';
 import { reasonText } from '../day.js';
 import { Rhythm } from './family-extras.js';
 import { ChildFees } from './money.js';
-import { ChildMilestones } from './parents.js';
+import { ChildProgress } from './progress.js';
 
 export const STATUS = { enquiry: 'Enquiry', waitlist: 'Waiting list', enrolled: 'Enrolled', left: 'Left' };
 const TONE = { enrolled: 'good', waitlist: 'info', enquiry: 'warn', left: '' };
@@ -75,8 +75,8 @@ export function Child({ id, part }) {
       ${blocked.length > 0 && html`<${Notice} tone="bad"><b>Must not collect:</b> ${blocked.map((k) => `${k.full_name} (${k.relationship})`).join(', ')}<//>`}
       ${c.custody_note && html`<${Notice} tone="bad"><b>Custody note:</b> ${c.custody_note}<//>`}
       ${c.status !== 'enrolled' && c.status !== 'left' && gaps.length > 0 && html`<${Notice}><b>Needed before enrolling:</b> ${gaps.join(', ')}.<//>`}
-      <${Tabs} label="Section" value=${view} onChange=${setView} items=${[['file', 'File'], ['medicine', 'Medicine'], ['milestones', 'Milestones'], ['days', 'Attendance and daily log'], ...(isManager ? [['fees', 'Fees']] : [])]} />
-      ${view === 'medicine' ? html`<${ChildMedicine} child=${c} contacts=${contacts} allergies=${allergies} tz=${its.timezone} />` : view === 'milestones' ? html`<${ChildMilestones} child=${c} its=${its} />` : view === 'fees' ? html`<${ChildFees} child=${c} its=${its} />` : view === 'days' ? html`<div><${Rhythm} id=${id} tz=${its.timezone} load=${() => db.rpc('child_rhythm', { p_child: id })} /><${Days} child=${c} tz=${its.timezone} memberName=${memberName} /></div>` : html`
+      <${Tabs} label="Section" value=${view} onChange=${setView} items=${[['file', 'File'], ['medicine', 'Medicine'], ['progress', 'Progress'], ['days', 'Attendance and daily log'], ...(isManager ? [['fees', 'Fees']] : [])]} />
+      ${view === 'medicine' ? html`<${ChildMedicine} child=${c} contacts=${contacts} allergies=${allergies} tz=${its.timezone} />` : view === 'progress' ? html`<${ChildProgress} child=${c} its=${its} />` : view === 'fees' ? html`<${ChildFees} child=${c} its=${its} />` : view === 'days' ? html`<div><${Rhythm} id=${id} tz=${its.timezone} load=${() => db.rpc('child_rhythm', { p_child: id })} /><${Days} child=${c} tz=${its.timezone} memberName=${memberName} /></div>` : html`
       <${Panel} title="Parents and people who can collect" flush actions=${isManager && html`<button onClick=${() => setModal({ type: 'contact' })}>Add person</button>`}>
         ${contacts.length ? html`<table class="cards"><thead><tr><th>Name</th><th>Phone</th><th>Role</th><th>Collecting</th><th></th></tr></thead><tbody>${contacts.map((k) => html`<tr key=${k.id}>
           <td><span class="name">${k.full_name}</span><small>${k.relationship}</small></td><td><${Phone} n=${k.phone} /></td><td>${[k.is_guardian && 'Parent or guardian', k.is_emergency && 'Emergency contact', k.app_access && 'Uses the parent app'].filter(Boolean).join(', ')}</td>

@@ -32,7 +32,7 @@ test('a parent sees only their own child, by confirmed email', async () => {
 test('parents cannot read or change any table', async () => {
   const { rows } = await w.pg.query(`select c.relname from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'public' and c.relkind in ('r', 'v')`);
   for (const { relname } of rows) {
-    if (relname === 'fleet_links') await assert.rejects(w.select('mum', relname), /permission denied/);   // closed to everyone
+    if (['fleet_links', 'reminder_log'].includes(relname)) await assert.rejects(w.select('mum', relname), /permission denied/);   // closed to everyone
     else assert.deepEqual(await w.select('mum', relname), [], relname);
   }
   assert.deepEqual(await w.rpc('mum', 'claim_membership'), []);

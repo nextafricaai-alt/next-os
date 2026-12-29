@@ -17,11 +17,13 @@ import { Overview } from './screens/owner.js';
 import { Services, Headcount, HeadcountBar, Board } from './screens/premium.js';
 import { Parents } from './screens/parents.js';
 import { Family } from './screens/family.js';
+import { Progress } from './screens/progress.js';
+import { Reminders } from './screens/reminders.js';
 
 // key, label, managers only. The first four also sit in the phone's bottom bar; the rest are under More.
-const NAV = [['today', 'Today'], ['register', 'Register'], ['log', 'Daily log'], ['children', 'Children'], ['medicine', 'Medicine'], ['services', 'Services'], ['parents', 'Parents'], ['incidents', 'Incidents'], ['staff', 'Staff'], ['operations', 'Operations'], ['headcount', 'Headcount'], ['board', 'Live board'], ['money', 'Money', true], ['overview', 'Overview', true], ['settings', 'Settings', true]];
+const NAV = [['today', 'Today'], ['register', 'Register'], ['log', 'Daily log'], ['children', 'Children'], ['progress', 'Progress'], ['reminders', 'Reminders'], ['medicine', 'Medicine'], ['services', 'Services'], ['parents', 'Parents'], ['incidents', 'Incidents'], ['staff', 'Staff'], ['operations', 'Operations'], ['headcount', 'Headcount'], ['board', 'Live board'], ['money', 'Money', true], ['overview', 'Overview', true], ['settings', 'Settings', true]];
 const More = () => { const { isManager } = useApp(); return html`<${Page} title="Menu"><nav class="morelist" aria-label="More">${NAV.slice(4).filter(([, , m]) => !m || isManager).map(([k, t]) => html`<a key=${k} href=${'#/' + k}><${Icon} name=${k} />${t}</a>`)}</nav><p class="pad"><${ThemeButton} /></p><//>`; };
-const SCREENS = { today: Today, register: Register, log: Log, medicine: Medicine, children: Children, incidents: Incidents, money: Money, parents: Parents, staff: Staffing, operations: Operations, services: Services, headcount: Headcount, overview: Overview, settings: Settings, more: More };
+const SCREENS = { today: Today, register: Register, log: Log, medicine: Medicine, children: Children, progress: Progress, reminders: Reminders, incidents: Incidents, money: Money, parents: Parents, staff: Staffing, operations: Operations, services: Services, headcount: Headcount, overview: Overview, settings: Settings, more: More };
 const CENTRE = 'pikadon.centre';
 
 // Dark unless this device chose light.

@@ -2,6 +2,7 @@ import { useState } from '../../vendor/preact-htm.js';
 import { html, useApp, Page, Panel, Loaded, useLoad, Tabs, Badge, Empty, Notice, Phone, Field, Modal, FormModal, nameOf, dayIn, showDay, addDays, orNull } from '../ui.js';
 import { Logo } from '../brand.js';
 import { db, selectIn } from '../db.js';
+import { MoneyOverview, Statement } from './finance.js';
 
 export const PLANS = { hourly: 'Hourly', half_day: 'Half day', full_day: 'Full day', monthly: 'Monthly unlimited' };
 export const METHODS = [['mobile_money', 'Mobile money'], ['cash', 'Cash'], ['bank', 'Bank transfer'], ['card', 'Card']];
@@ -34,7 +35,7 @@ export async function loadMoney(centre) {
 
 export function Money() {
   const { centre, isManager, me, toast, memberName } = useApp();
-  const [tab, setTab] = useState('families');
+  const [tab, setTab] = useState('summary');
   const [modal, setModal] = useState(null);
   const [picked, setPicked] = useState({});
   const data = useLoad(() => (isManager ? loadMoney(centre) : null), [centre.id]);
@@ -50,11 +51,11 @@ export function Money() {
       ${card && noPlan.length > 0 && html`<${Notice} tone="warn"><b>No fee plan, so not being charged:</b> ${noPlan.map((c, i) => html`${i ? ', ' : ''}<a href=${`#/children/${c.id}/fees`}>${nameOf(c)}</a>`)}<//>`}
       <div class="stats four"><div><b>${m(sum(live.filter((p) => p.received_on.startsWith(month)), (p) => p.amount))}</b><span>Received this month</span></div><div><b>${m(sum(families, (f) => f.overdue))}</b><span>Overdue</span></div>
         <div><b>${m(sum(open, (c) => c.amount))}</b><span>Not invoiced yet</span></div><div><b>${m(sum(toBank, (p) => p.amount))}</b><span>Not confirmed at the bank</span></div></div>
-      <${Tabs} label="Money" value=${tab} onChange=${setTab} items=${[['families', 'Families'], ['remind', 'Reminders', families.filter((f) => f.remind).length], ['invoices', 'Invoices'], ['payments', 'Payments'], ['open', 'Not invoiced', open.length]]} />
-      <${Panel} flush>${tab === 'families' ? owing.length ? html`<table class="cards"><thead><tr><th>Family</th><th>Children</th><th class="num">Balance</th><th>Status</th><th></th></tr></thead><tbody>${owing.map((f) => html`<tr key=${f.id}>
+      <${Tabs} label="Money" value=${tab} onChange=${setTab} items=${[['summary', 'Overview'], ['families', 'Families'], ['remind', 'Reminders', families.filter((f) => f.remind).length], ['invoices', 'Invoices'], ['payments', 'Payments'], ['open', 'Not invoiced', open.length]]} />
+      ${tab === 'summary' ? html`<${MoneyOverview} today=${today} families=${families} invoices=${invoices} onRemind=${() => setTab('remind')} />` : html`<${Panel} flush>${tab === 'families' ? owing.length ? html`<table class="cards"><thead><tr><th>Family</th><th>Children</th><th class="num">Balance</th><th>Status</th><th></th></tr></thead><tbody>${owing.map((f) => html`<tr key=${f.id}>
           <td><span class="name">${f.name}</span><small><${Phone} n=${f.phone} /></small></td><td>${f.kids.map((c, i) => html`${i ? ', ' : ''}<a href=${`#/children/${c.id}/fees`}>${nameOf(c)}</a>`)}</td><td class="num" data-l="Balance">${m(f.balance)}</td>
           <td>${f.overdue > 0 ? html`<${Badge} tone="bad">${m(f.overdue)} overdue, ${f.late} days<//>` : f.balance > 0 ? html`<${Badge} tone="info">Not due yet<//>` : f.balance < 0 ? html`<${Badge} tone="good">In credit<//>` : html`<${Badge} tone="good">Paid up<//>`}</td>
-          <td class="right"><button onClick=${() => setModal({ type: 'pay', f })}>Record payment</button></td></tr>`)}</tbody></table>` : html`<${Empty}>No families yet. They are added when a child is enrolled.<//>`
+          <td class="right"><div class="actions"><button onClick=${() => setModal({ type: 'statement', f })}>Statement</button><button onClick=${() => setModal({ type: 'pay', f })}>Record payment</button></div></td></tr>`)}</tbody></table>` : html`<${Empty}>No families yet. They are added when a child is enrolled.<//>`
         : tab === 'remind' ? families.some((f) => f.stage) ? html`<table class="cards"><thead><tr><th>Family</th><th class="num">Overdue</th><th>Next step</th><th>Last reminder</th><th></th></tr></thead><tbody>${families.filter((f) => f.stage).sort((a, b) => b.late - a.late).map((f) => html`<tr key=${f.id}>
           <td><span class="name">${f.name}</span><small><${Phone} n=${f.phone} /></small></td><td class="num" data-l="Overdue">${m(f.overdue)}<small>${f.late} days</small></td><td>${f.remind ? html`<${Badge} tone=${f.stage === 3 ? 'bad' : 'warn'}>${STAGES[f.stage]}<//>` : 'Done for now'}</td>
           <td data-l="Last reminder">${f.last ? html`${STAGES[f.last.stage]}<small>${showDay(dayIn(centre.timezone, f.last.sent_at))} by ${memberName(f.last.sent_by)}${f.last.note ? `. ${f.last.note}` : ''}</small>` : 'None'}</td><td class="right"><button class=${f.remind ? 'primary' : ''} onClick=${() => setModal({ type: 'remind', f })}>${f.stage === 3 ? 'Record call' : 'Send reminder'}</button></td></tr>`)}</tbody></table>` : html`<${Empty}>Nobody is 3 or more days overdue.<//>`
@@ -66,7 +67,7 @@ export function Money() {
           <td>${p.voided_at ? html`<${Badge}>Cancelled<//><small>${p.void_reason}</small>` : p.banked_at ? html`<${Badge} tone="good">Confirmed<//><small>${memberName(p.banked_by)}, ${p.bank_reference}</small>` : html`<${Badge} tone="warn">Not confirmed<//>`}</td>
           <td class="right"><div class="actions"><button onClick=${() => setModal({ type: 'receipt', p })}>Receipt</button>${me.role === 'owner' && !p.voided_at && !p.banked_at && html`<button onClick=${() => setModal({ type: 'voidpay', p })}>Cancel</button>`}</div></td></tr>`)}</tbody></table>
           ${chosen.length > 0 && html`<p class="pad"><button class="primary" onClick=${() => setModal({ type: 'bank' })}>Confirm ${m(sum(chosen, (p) => p.amount))} reached the bank</button></p>`}` : html`<${Empty}>No payments yet.<//>`
-        : open.length ? html`<${Charges} rows=${open} children=${children} m=${m} onRemove=${async (c) => { if (!confirm(`Remove "${c.description}"?`)) return; try { await db.rpc('remove_charge', { p_id: c.id }); toast('Removed.'); data.reload(); } catch (e) { toast(e.message); } }} />` : html`<${Empty}>Everything recorded has been invoiced.<//>`}<//>
+        : open.length ? html`<${Charges} rows=${open} children=${children} m=${m} onRemove=${async (c) => { if (!confirm(`Remove "${c.description}"?`)) return; try { await db.rpc('remove_charge', { p_id: c.id }); toast('Removed.'); data.reload(); } catch (e) { toast(e.message); } }} />` : html`<${Empty}>Everything recorded has been invoiced.<//>`}<//>`}
 
       ${modal?.type === 'pay' && html`<${FormModal} title="Record payment" submit="Record payment" onClose=${close} onSubmit=${async (v) => { const p = await db.rpc('record_payment', { p_family: v.family, p_amount: Number(v.amount), p_method: v.method, p_reference: orNull(v.ref), p_received_on: v.day, p_note: orNull(v.note) }); return `Recorded. Receipt ${p.receipt}.`; }}>
         <div class="form"><${Field} label="Family" name="family" type="select" required wide value=${modal.f?.id} options=${[['', 'Choose a family'], ...families.map((f) => [f.id, `${f.name} (${f.kids.map(nameOf).join(', ') || 'no children'}), owes ${m(f.balance)}`])]} />
@@ -78,6 +79,7 @@ export function Money() {
       ${modal?.type === 'voidinv' && html`<${FormModal} title=${'Cancel ' + modal.i.number} submit="Cancel this invoice" danger onClose=${close} onSubmit=${done((v) => db.rpc('void_invoice', { p_id: modal.i.id, p_reason: v.why }), 'Cancelled. Its charges can be invoiced again.')}><${Field} label="Reason" name="why" required /><//>`}
       ${modal?.type === 'invoice' && html`<${InvoicePaper} i=${modal.i} centre=${centre} onClose=${close} extra=${me.role === 'owner' && !modal.i.paid && html`<button onClick=${() => setModal({ type: 'voidinv', i: modal.i })}>Cancel invoice</button>`} />`}
       ${modal?.type === 'receipt' && html`<${ReceiptPaper} p=${modal.p} name=${fam(modal.p.family_id)?.name} balance=${fam(modal.p.family_id)?.balance} by=${memberName(modal.p.received_by)} centre=${centre} onClose=${close} />`}
+      ${modal?.type === 'statement' && html`<${Statement} name=${modal.f.name} invoices=${modal.f.invoices} payments=${live.filter((p) => p.family_id === modal.f.id)} centre=${centre} today=${today} onClose=${close} />`}
       ${modal?.type === 'remind' && html`<${Remind} f=${modal.f} onClose=${close} />`}<//>`;
   }}<//>`;
 }
@@ -102,7 +104,7 @@ function IssueForm({ today, onClose }) {
     <p class="muted">Each family gets one invoice. Sibling discount is taken off automatically.</p><//>`;
 }
 
-const Paper = ({ title, centre, onClose, children, extra }) => html`<${Modal} title=${title} onClose=${onClose}><div class="modal-body paper"><${Logo} slim /><div><h2>${centre.name}</h2><p class="muted">${[centre.address, centre.phone].filter(Boolean).join('. ')}</p></div>${children}</div>
+export const Paper = ({ title, centre, onClose, children, extra }) => html`<${Modal} title=${title} onClose=${onClose}><div class="modal-body paper"><${Logo} slim /><div><h2>${centre.name}</h2><p class="muted">${[centre.address, centre.phone].filter(Boolean).join('. ')}</p></div>${children}</div>
   <div class="modal-foot">${extra}<button onClick=${onClose}>Close</button><button class="primary" onClick=${() => print()}>Print or save as PDF</button></div><//>`;
 export const InvoicePaper = ({ i, centre, onClose, extra }) => { const m = (n) => cash(centre, n); return html`<${Paper} title=${'Invoice ' + i.number} centre=${centre} onClose=${onClose} extra=${extra}>
   <dl class="facts"><dt>Invoice</dt><dd>${i.number}</dd><dt>Bill to</dt><dd>${i.bill_to}</dd><dt>Issued</dt><dd>${showDay(i.issued_on)}</dd><dt>Due</dt><dd><b>${showDay(i.due_on)}</b></dd><dt>Period</dt><dd>${showDay(i.period_from)} to ${showDay(i.period_to)}</dd></dl>
