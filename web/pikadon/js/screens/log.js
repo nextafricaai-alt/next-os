@@ -44,7 +44,7 @@ export function Log() {
 }
 
 // The current minute means "now"; anything else is that time today.
-const atTime = (tz, day, time) => time === timeIn(tz, new Date()) ? new Date().toISOString() : toIso(tz, day, time);
+export const atTime = (tz, day, time) => time === timeIn(tz, new Date()) ? new Date().toISOString() : toIso(tz, day, time);
 
 function EntryForm({ kind, children_: kids, day, onClose, onSaved }) {
   const tz = useApp().centre.timezone;

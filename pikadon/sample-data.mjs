@@ -47,6 +47,9 @@ export async function seed(pg) {
   await log([kids[5]], 'activity', {}, 'Built a six-block tower alone and counted the blocks.');
   await as('staff', { op: 'rpc', name: 'sign_out', args: { p_child: kids[6].id, p_contact: kids[6].contact.id, p_identity_checked: true } });
   await as('staff', { op: 'rpc', name: 'report_incident', args: { p_centre: A, p_child: kids[3].id, p_occurred_at: new Date().toISOString(), p_type: 'injury', p_severity: 2, p_location: 'Play yard', p_description: 'Tripped on the step and grazed the left knee.', p_action: 'Cleaned the graze and applied a plaster.' } });
+  const med = (args) => as('mgr', { op: 'rpc', name: 'add_medication', args: { p_starts: day, p_ends: day, p_signed_on: day, p_form_seen: true, ...args } });
+  await med({ p_child: kids[4].id, p_permission_contact: kids[4].contact.id, p_name: 'Sample antibiotic', p_dose: '5 ml', p_route: 'mouth', p_reason: 'Ear infection', p_times: ['12:00', '16:00'], p_min_hours: 3, p_storage: 'Office fridge', p_instructions: 'With food.' });
+  await med({ p_child: kids[5].id, p_permission_contact: kids[5].contact.id, p_name: 'Sample inhaler', p_dose: '2 puffs', p_route: 'inhaler', p_reason: 'Asthma', p_when_needed: 'Wheezing or trouble breathing', p_min_hours: 4, p_max_per_day: 3, p_storage: 'Room first-aid shelf' });
   await add('children', { centre_id: A, first_name: 'Kato', last_name: 'Enquiry', date_of_birth: '2024-06-14', source: 'Referral' });
   await add('children', { centre_id: A, first_name: 'Lena', last_name: 'Waiting', date_of_birth: '2025-06-14', status: 'waitlist' });
 }

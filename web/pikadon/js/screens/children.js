@@ -2,6 +2,7 @@ import { useState } from '../../vendor/preact-htm.js';
 import { html, useApp, Page, Panel, Loaded, useLoad, Tabs, Badge, Empty, Notice, Allergies, Phone, Field, FormModal, nameOf, age, dayIn, showDay, showAt, timeIn, addDays, DAYS, orNull } from '../ui.js';
 import { db, selectIn } from '../db.js';
 import { Timeline } from './log.js';
+import { ChildMedicine } from './medicine.js';
 import { reasonText } from '../day.js';
 
 export const STATUS = { enquiry: 'Enquiry', waitlist: 'Waiting list', enrolled: 'Enrolled', left: 'Left' };
@@ -70,8 +71,8 @@ export function Child({ id }) {
       ${blocked.length > 0 && html`<${Notice} tone="bad"><b>Must not collect:</b> ${blocked.map((k) => `${k.full_name} (${k.relationship})`).join(', ')}<//>`}
       ${c.custody_note && html`<${Notice} tone="bad"><b>Custody note:</b> ${c.custody_note}<//>`}
       ${c.status !== 'enrolled' && c.status !== 'left' && gaps.length > 0 && html`<${Notice}><b>Needed before enrolling:</b> ${gaps.join(', ')}.<//>`}
-      <${Tabs} label="Section" value=${view} onChange=${setView} items=${[['file', 'File'], ['days', 'Attendance and daily log']]} />
-      ${view === 'days' ? html`<${Days} child=${c} tz=${its.timezone} memberName=${memberName} />` : html`
+      <${Tabs} label="Section" value=${view} onChange=${setView} items=${[['file', 'File'], ['medicine', 'Medicine'], ['days', 'Attendance and daily log']]} />
+      ${view === 'medicine' ? html`<${ChildMedicine} child=${c} contacts=${contacts} allergies=${allergies} tz=${its.timezone} />` : view === 'days' ? html`<${Days} child=${c} tz=${its.timezone} memberName=${memberName} />` : html`
       <${Panel} title="Parents and people who can collect" flush actions=${isManager && html`<button onClick=${() => setModal({ type: 'contact' })}>Add person</button>`}>
         ${contacts.length ? html`<table class="cards"><thead><tr><th>Name</th><th>Phone</th><th>Role</th><th>Collecting</th><th></th></tr></thead><tbody>${contacts.map((k) => html`<tr key=${k.id}>
           <td><span class="name">${k.full_name}</span><small>${k.relationship}</small></td><td><${Phone} n=${k.phone} /></td><td>${[k.is_guardian && 'Parent or guardian', k.is_emergency && 'Emergency contact'].filter(Boolean).join(', ')}</td>

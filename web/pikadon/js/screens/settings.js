@@ -65,13 +65,13 @@ function Centres() {
         <${Field} label="Call about unexplained absences from" name="check" type="time" value=${hm(edit.absence_followup_at) || '09:30'} required /></div><//>`}<//>`;
 }
 
-const THINGS = { centres: 'centre', members: 'staff record', rooms: 'room', children: 'child file', child_allergies: 'allergy', child_contacts: 'contact', attendance: 'attendance', absences: 'absence', daily_entries: 'daily log entry', incidents: 'incident' };
+const THINGS = { centres: 'centre', members: 'staff record', rooms: 'room', children: 'child file', child_allergies: 'allergy', child_contacts: 'contact', attendance: 'attendance', absences: 'absence', daily_entries: 'daily log entry', incidents: 'incident', medications: 'medicine', medication_doses: 'medicine dose' };
 const VERBS = { insert: 'Added', update: 'Changed', delete: 'Removed' };
 function Activity() {
   const { centre, memberName } = useApp();
   const [n, setN] = useState(100);
   const data = useLoad(() => db.select('audit_log', { filters: [['centre_id', 'eq', centre.id]], order: 'at', desc: true, limit: n }), [centre.id, n]);
-  const what = (r) => { const v = r.after || r.before; return v.ref || v.full_name || v.allergen || v.name || (v.first_name && `${v.first_name} ${v.last_name}`) || v.kind || ''; };
+  const what = (r) => { const v = r.after || r.before; return v.ref || v.full_name || v.allergen || v.name || (v.first_name && `${v.first_name} ${v.last_name}`) || v.kind || (v.outcome && `${v.outcome} ${v.dose || ''}`) || ''; };
   const changes = (r) => r.action !== 'update' ? '' : Object.keys(r.after).filter((k) => JSON.stringify(r.after[k]) !== JSON.stringify(r.before[k])).map((k) => k.replace(/_/g, ' ')).join(', ');
   return html`<${Panel} title="Who changed what" flush><${Loaded} of=${data}>${(rows) => rows.length ? html`<table class="cards"><thead><tr><th>When</th><th>Who</th><th>What</th><th>Fields changed</th></tr></thead><tbody>${rows.map((r) => html`<tr key=${r.id}><td class="nowrap">${showAt(centre.timezone, r.at)}</td><td>${r.member_id ? memberName(r.member_id) : 'System'}</td><td>${VERBS[r.action]} ${THINGS[r.table_name]} <b>${what(r)}</b></td><td>${changes(r)}</td></tr>`)}</tbody></table>
     ${rows.length >= n && html`<p class="pad"><button onClick=${() => setN(n + 100)}>Show more</button></p>`}` : html`<${Empty}>Nothing yet.<//>`}<//><//>`;

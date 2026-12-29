@@ -6,11 +6,12 @@ import { Today } from './screens/today.js';
 import { Register } from './screens/register.js';
 import { Log } from './screens/log.js';
 import { Children, Child } from './screens/children.js';
+import { Medicine } from './screens/medicine.js';
 import { Incidents } from './screens/incidents.js';
 import { Settings, ROLES } from './screens/settings.js';
 
-const NAV = [['today', 'Today'], ['register', 'Register'], ['log', 'Daily log'], ['children', 'Children'], ['incidents', 'Incidents'], ['settings', 'Settings', true]];
-const SCREENS = { today: Today, register: Register, log: Log, children: Children, incidents: Incidents, settings: Settings };
+const NAV = [['today', 'Today'], ['register', 'Register'], ['log', 'Daily log'], ['medicine', 'Medicine'], ['children', 'Children'], ['incidents', 'Incidents'], ['settings', 'Settings', true]];
+const SCREENS = { today: Today, register: Register, log: Log, medicine: Medicine, children: Children, incidents: Incidents, settings: Settings };
 const CENTRE = 'pikadon.centre';
 
 function useRoute() {
@@ -71,10 +72,10 @@ function Shell() {
   const signOut = () => { location.hash = ''; db.auth.signOut(); };
   return html`<${App.Provider} value=${ctx}>
     <div class="shell"><aside class="side"><div class="brand"><img src="icon.svg" alt="" />Pikadon</div>
-        <nav class="nav" aria-label="Main">${NAV.filter(([, , managers]) => !managers || ctx.isManager).map(([k, t]) => html`<a key=${k} href=${'#/' + k} aria-current=${now === k ? 'page' : undefined}>${t}</a>`)}</nav>
+        <nav class="nav" aria-label="Main">${NAV.filter(([, , managers]) => !managers || ctx.isManager).map(([k, t]) => html`<a key=${k} class=${k} href=${'#/' + k} aria-current=${now === k ? 'page' : undefined}>${t}</a>`)}</nav>
         <div class="whoami"><b>${base.me.full_name}</b><p class="muted">${ROLES[base.me.role]}</p><button class="link" onClick=${signOut}>Sign out</button></div></aside>
       <div>${mode === 'demo' && html`<div class="demo">Demo with sample data. Nothing here is a real child.</div>`}<div class="top">${base.centres.length > 1 ? html`<select aria-label="Centre" value=${centre.id} onChange=${(e) => { localStorage.setItem(CENTRE, e.target.value); setCentreId(e.target.value); if (id) location.hash = '#/' + now; }}>${base.centres.map((c) => html`<option value=${c.id}>${c.name}</option>`)}</select>` : html`<b>${centre.name}</b>`}
-          <span class="muted today">${showDay(dayIn(centre.timezone), { weekday: 'long', day: 'numeric', month: 'long' })}</span><button class="link me" onClick=${signOut}>Sign out</button></div>
+          <span class="muted today">${showDay(dayIn(centre.timezone), { weekday: 'long', day: 'numeric', month: 'long' })}</span><span class="me actions">${ctx.isManager && html`<a href="#/settings">Settings</a>`}<button class="link" onClick=${signOut}>Sign out</button></span></div>
         <main key=${centre.id + now + (id || '')}>${error && html`<${Notice} tone="warn">${error}<//>`}${now === 'children' && id ? html`<${Child} id=${id} />` : html`<${Screen} />`}</main></div></div>
     ${message && html`<div class="toast" role="status">${message}</div>`}<//>`;
 }

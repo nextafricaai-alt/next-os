@@ -1,24 +1,28 @@
 import { useState } from '../../vendor/preact-htm.js';
 import { html, useApp, Page, Panel, Loaded, useLoad, Badge, Empty, Phone, nameOf, showDay, showAt, timeIn, dayIn } from '../ui.js';
 import { db } from '../db.js';
-import { useDay, asleep } from '../day.js';
+import { useDay, asleep, medicineDue, needsSigning, disputed } from '../day.js';
 import { AbsenceForm, CorrectForm } from './register.js';
 
 export function Today() {
-  const { centre, rooms, isManager } = useApp();
+  const { centre, rooms, isManager, memberName } = useApp();
   const day = useDay(centre);
   const incidents = useLoad(() => db.select('incidents', { filters: [['centre_id', 'eq', centre.id], ['closed_at', 'is_null']], order: 'occurred_at' }), [centre.id]);
   const [modal, setModal] = useState(null);
   const close = () => { setModal(null); day.reload(); };
   const tz = centre.timezone, now = timeIn(tz, new Date());
 
-  return html`<${Loaded} of=${day}>${({ day: date, list, absences }) => {
+  return html`<${Loaded} of=${day}>${({ day: date, list, absences, unsettled }) => {
     const count = (s) => list.filter((c) => c.state === s).length;
     const due = list.filter((c) => c.state === 'due');
     const lateCheck = now >= centre.absence_followup_at.slice(0, 5);
     const still = now > centre.closes_at.slice(0, 5) ? list.filter((c) => c.state === 'in') : [];
     const spread = outbreaks(list, absences, rooms);
+    const link = html`<a href="#/medicine">Open medicine</a>`;
     const todo = [
+      ...unsettled.filter(disputed).map((d) => html`<li key=${'d' + d.id}><span><b>Disputed dose</b> of ${d.medicine?.name || 'medicine'}, ${showAt(tz, d.at)}. A manager must review it.</span>${link}</li>`),
+      ...medicineDue(list, now).filter((x) => x.late && x.c.state === 'in').map(({ c, m, slot }) => html`<li key=${m.id + slot}><span><b>${nameOf(c)}</b> has not had ${m.name}, due at ${slot.slice(0, 5)}.</span>${link}</li>`),
+      ...unsettled.filter(needsSigning).map((d) => html`<li key=${'w' + d.id}><span><b>${memberName(d.witness_id)}</b> has not signed as witness for ${d.medicine?.name || 'medicine'}, ${showAt(tz, d.at)}.</span>${link}</li>`),
       ...list.filter((c) => c.stale).map((c) => html`<li key=${'s' + c.id}><span><b>${nameOf(c)}</b> was never signed out on ${showDay(c.stale.day)}. Confirm they went home.</span>
         ${isManager ? html`<button onClick=${() => setModal({ type: 'fix', c, visit: c.stale })}>Correct record</button>` : html`<${Badge}>Tell a manager<//>`}</li>`),
       ...still.map((c) => html`<li key=${'p' + c.id}><span><b>${nameOf(c)}</b> is still here after closing. ${callList(c)}</span><a href="#/register">Open register</a></li>`),

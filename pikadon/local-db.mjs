@@ -4,7 +4,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 
 const SQL_DIR = new URL('./supabase/', import.meta.url);
 export const migrations = () => readdirSync(SQL_DIR).filter((f) => /^\d+.*\.sql$/.test(f)).sort()
-  .map((f) => readFileSync(new URL(f, SQL_DIR), 'utf8'));
+  .map((f) => [f, readFileSync(new URL(f, SQL_DIR), 'utf8')]);
 
 // The few pieces of Supabase the SQL relies on, including its open default grants.
 const SUPABASE_STUB = `
@@ -21,9 +21,14 @@ const SUPABASE_STUB = `
 export async function openDb(dir) {
   const pg = await PGlite.create(dir);
   const ready = (await pg.query(`select to_regclass('public.children') is not null as ok`)).rows[0].ok;
-  if (!ready) {
-    await pg.exec(SUPABASE_STUB);
-    for (const sql of migrations()) await pg.exec(sql);
+  if (!ready) await pg.exec(SUPABASE_STUB);
+  // Remember what has run, so an existing demo picks up new files and keeps its data.
+  await pg.exec('create table if not exists auth.applied (file text primary key)');
+  if (ready) await pg.exec("insert into auth.applied select '001_phase1.sql' on conflict do nothing");
+  const done = new Set((await pg.query('select file from auth.applied')).rows.map((r) => r.file));
+  for (const [file, sql] of migrations().filter(([f]) => !done.has(f))) {
+    await pg.exec(sql);
+    await pg.query('insert into auth.applied values ($1)', [file]);
   }
   return { pg, fresh: !ready };
 }

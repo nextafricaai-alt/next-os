@@ -55,11 +55,13 @@ function SignIn({ child, onClose }) {
     <${Field} label="Brought by" name="who" type="select" onChange=${(e) => setWho(e.target.value)} value=${who} options=${[...known.map((k) => [k.full_name, `${k.full_name} (${k.relationship})`]), ['', 'Someone else']]} />
     ${!who && html`<${Field} label="Their name" name="other" required />`}
     <${Choice} legend="Mood on arrival" name="mood" options=${MOODS} />
-    <${Field} label="Anything the parent mentioned" name="note" type="area" rows="2" hint="Check for fever or marks from home, and write down what you see." /><//>`;
+    <${Field} label="Anything the parent mentioned" name="note" type="area" rows="2" hint="Ask if any medicine was given at home today, and when. Check for fever or marks, and write down what you see." /><//>`;
 }
 
 function SignOut({ child, onClose }) {
-  const { isManager } = useApp();
+  const { isManager, centre } = useApp();
+  const doses = child.doses.filter((d) => d.day === child.day && d.outcome === 'given');
+  const medicine = (d) => child.medicines.find((m) => m.id === d.medication_id)?.name || 'Medicine (now stopped)';
   const allowed = child.contacts.filter((k) => k.collection === 'allowed');
   const blocked = child.contacts.filter((k) => k.collection === 'blocked');
   const [who, setWho] = useState('');
@@ -71,6 +73,7 @@ function SignOut({ child, onClose }) {
     }}>
     ${child.custody_note && html`<${Notice} tone="bad"><b>Custody note:</b> ${child.custody_note}<//>`}
     ${blocked.length > 0 && html`<${Notice} tone="bad"><b>Must not collect:</b> ${blocked.map((k) => `${k.full_name} (${k.relationship})`).join(', ')}<//>`}
+    ${doses.length > 0 && html`<${Notice} tone="warn"><b>Tell the parent. Medicine given today:</b> ${doses.map((d) => `${medicine(d)} ${d.dose} at ${timeIn(centre.timezone, d.at)}`).join(', ')}<//>`}
     <fieldset><legend>Who is collecting?</legend><div class="choices stackc">
       ${allowed.map((k) => html`<label key=${k.id}><input type="radio" name="who" value=${k.id} checked=${who === k.id} onChange=${() => setWho(k.id)} /><span><b>${k.full_name}</b>, ${k.relationship}<small> ${k.id_seen ? 'ID on file' : 'No ID on file'}</small></span></label>`)}
       ${isManager && html`<label><input type="radio" name="who" value="other" checked=${who === 'other'} onChange=${() => setWho('other')} /><span>Someone not on the list (manager only)</span></label>`}</div></fieldset>
