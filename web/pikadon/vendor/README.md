@@ -1,0 +1,2 @@
+- `preact-htm.js`: htm 3.1.1, `preact/standalone.module.js` (Preact and hooks included)
+- `supabase.js`: @supabase/supabase-js 2.121.0, `dist/umd/supabase.js`

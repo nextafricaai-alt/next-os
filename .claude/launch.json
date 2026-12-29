@@ -2,6 +2,18 @@
   "version": "0.0.1",
   "configurations": [
     {
+      "name": "pikadon-demo",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["pikadon/dev-server.mjs"],
+      "port": 3100
+    },
+    {
+      "name": "next-os-local",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["tools/serve-local.mjs"],
+      "port": 3000
+    },
+    {
       "name": "next-os-static",
       "runtimeExecutable": "npx",
       "runtimeArgs": ["--yes", "http-server", ".", "-p", "8085", "-c-1", "--cors"],

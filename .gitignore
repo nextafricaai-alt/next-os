@@ -66,3 +66,6 @@ sentinel/data/*.db-wal
 sentinel/data/*.db-shm
 sentinel/data/.fuse_hidden*
 private-data/
+
+# Pikadon local demo database
+pikadon/.demo-data/
