@@ -14,7 +14,7 @@ Nothing here uploads anything by itself.
 3. Set up the new app's own Supabase project: "Go live" steps 1 to 7 in [README.md](README.md).
    Use the website address plus `/app/` as the Site URL and Redirect URL, with the last slash.
 4. Set `SITE_URL` in `web/pikadon/config.js` to the website's address.
-5. Tell staff and parents the date, and that they must choose **First time here?** to set a password.
+5. Tell staff and parents the date, and that they must choose **Create an account** to set a password.
    Old logins do not carry over.
 
 ## The switch

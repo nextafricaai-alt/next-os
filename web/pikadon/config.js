@@ -10,3 +10,7 @@ export const NIA_URL = '';
 
 // The public website. Change this when it moves to its final address. Empty hides the links to it.
 export const SITE_URL = 'https://lightseagreen-alpaca-769934.hostingersite.com/';
+
+// Which account buttons the live sign-in page shows: 'google', 'apple', 'azure' (Microsoft).
+// Add one only after switching it on in Supabase > Authentication > Sign In / Providers.
+export const SIGN_IN_WITH = [];

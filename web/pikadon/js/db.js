@@ -59,6 +59,8 @@ function liveDb() {
       onChange: (fn) => sb.auth.onAuthStateChange((event, session) => fn(event, session?.user || null)),
       signIn: (email, password) => run(sb.auth.signInWithPassword({ email, password })),
       signUp: (email, password) => run(sb.auth.signUp({ email, password, options: { emailRedirectTo: location.origin + location.pathname } })),
+      // Google, Apple or Microsoft. Leaves this page and comes back signed in. Access still depends on the email.
+      provider: (provider) => run(sb.auth.signInWithOAuth({ provider, options: { redirectTo: location.origin + location.pathname, ...(provider === 'azure' && { scopes: 'email' }) } })),
       forgot: (email) => run(sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname })),
       setPassword: (password) => run(sb.auth.updateUser({ password })),
       signOut: () => sb.auth.signOut(),

@@ -48,10 +48,12 @@ Open http://localhost:3100 and choose a person. The data is invented and stays i
 
 7. **Settings > API:** copy the project URL and the anon (public) key into `web/pikadon/config.js`.
    Never use the `service_role` key.
-8. Deploy, open the app, choose **First time here?** and use the owner's email. Then add rooms and staff in Settings.
+   Optional: to offer Google, Apple or Microsoft sign-in, switch each one on under **Authentication > Sign In / Providers**, then list it
+   in `SIGN_IN_WITH`. People get in only if that account uses the email the centre has for them, so Apple's "Hide My Email" will not work.
+8. Deploy, open the app, choose **Create an account** and use the owner's email. Then add rooms and staff in Settings.
 9. Set prices in **Settings > Prices**, and add licences in **Overview > Licences**.
 10. To let a parent in, open the child's contact, add the parent's email and tick app access. They choose
-    **First time here?** with that same email.
+    **Create an account** with that same email.
 11. Turn on database backups before entering real children.
 
 Before real use, set each room's children-per-staff number to your regulator's limit.
