@@ -43,7 +43,7 @@ function Staff() {
         if (role === 'staff' && !at) throw new Error('Staff must belong to one centre.');
         const r = { full_name: v.name, phone: orNull(v.phone), role, centre_id: at };
         if (edit.id) await db.update('members', edit.id, { ...r, active: v.active }); else await db.insert('members', { ...r, org_id: me.org_id, email: v.email.toLowerCase() });
-        return edit.id ? 'Saved.' : `Added. Ask them to open Pikadon and choose "First time here", using ${v.email}.`;
+        return edit.id ? 'Saved.' : `Added. Ask them to open Pikadon and choose "Create an account", using ${v.email}.`;
       }}><div class="form"><${Field} label="Full name" name="name" value=${edit.full_name} required wide />
         ${edit.id ? html`<p class="wide">${edit.email}</p>` : html`<${Field} label="Email" name="email" type="email" required wide hint="They sign in with this email. It cannot be changed later." />`}<${Field} label="Phone" name="phone" type="tel" value=${edit.phone} />
         ${owner && html`<${Field} label="Role" name="role" type="select" value=${edit.role} options=${Object.entries(ROLES)} /><${Field} label="Centre" name="centre" type="select" value=${edit.centre_id} options=${[...centres.map((c) => [c.id, c.name]), ['', 'All centres']]} wide hint="Owners always see all centres." />`}
