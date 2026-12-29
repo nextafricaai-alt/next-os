@@ -1,0 +1,100 @@
+// Invented people for the local demo. Goes through the same rules as real use.
+import { runAs } from './engine.js';
+
+const KIDS = [
+  // first, last, birth, room, guardian, extra
+  ['Amara', 'Sample', '2026-02-11', 0, 'Joy Sample'], ['Baraka', 'Sample', '2025-12-03', 0, 'Peter Sample'],
+  ['Chloe', 'Example', '2025-03-20', 1, 'Ruth Example', { allergy: ['Peanut', 'severe', 'Swelling, trouble breathing', 'Call the clinic and the parent at once'] }],
+  ['Daudi', 'Example', '2025-01-15', 1, 'Moses Example'], ['Esther', 'Demo', '2024-11-02', 1, 'Grace Demo'],
+  ['Femi', 'Demo', '2023-08-19', 2, 'Sarah Demo', { allergy: ['Milk', 'mild', 'Stomach pain', null] }], ['Gloria', 'Trial', '2023-05-06', 2, 'Anne Trial'],
+  ['Hassan', 'Trial', '2023-02-27', 2, 'Omar Trial', { blocked: 'Banned Trial' }], ['Imani', 'Test', '2022-10-10', 2, 'Lucy Test'], ['Jonah', 'Test', '2022-07-01', 2, 'Paul Test', { sick: true }],
+];
+
+export async function seed(pg) {
+  const one = async (sql, p) => (await pg.query(sql, p)).rows[0];
+  const org = (await one(`insert into organisations(name) values ('Pikadon Demo') returning id`)).id;
+  const A = (await one(`insert into centres(org_id,name,code,phone,address) values ($1,'Pikadon Main (demo)','MAIN','0700 000 100','Kampala') returning id`, [org])).id;
+  const B = (await one(`insert into centres(org_id,name,code) values ($1,'Pikadon Second (demo)','SEC') returning id`, [org])).id;
+  const users = {};
+  for (const [key, name, role, centre] of [['owner', 'Olive Owner', 'owner', null], ['mgr', 'Mary Manager', 'manager', A], ['staff', 'Tom Teacher', 'staff', A], ['staffB', 'Sam Second', 'staff', B]]) {
+    const email = `${key.toLowerCase()}@demo.test`;
+    users[key] = (await one(`insert into auth.users(email,email_confirmed_at) values ($1,now()) returning id`, [email])).id;
+    await pg.query(`insert into members(org_id,centre_id,user_id,full_name,email,role,phone) values ($1,$2,$3,$4,$5,$6,'0700 000 000')`, [org, centre, users[key], name, email, role]);
+  }
+  const as = (u, req) => runAs(pg, users[u], req);
+  const add = (table, row) => as('mgr', { op: 'insert', table, row });
+  const rooms = [];
+  for (const [name, a, b, cap, ratio] of [['Babies', 0, 18, 8, 3], ['Toddlers', 18, 36, 12, 5], ['Preschool', 36, 72, 20, 10]])
+    rooms.push((await add('rooms', { centre_id: A, name, min_age_months: a, max_age_months: b, capacity: cap, children_per_staff: ratio })).id);
+
+  const { day, yesterday } = await one(`select private.centre_day($1)::text as day, (private.centre_day($1) - 1)::text as yesterday`, [A]);
+  const kids = [];
+  for (const [i, [first, last, dob, room, parent, extra = {}]] of KIDS.entries()) {
+    const c = await add('children', { centre_id: A, room_id: rooms[room], first_name: first, last_name: last, date_of_birth: dob, start_date: '2026-09-01', allergy_status: 'none', attend_days: [1, 2, 3, 4, 5, 6, 7], photo_consent: i % 3 !== 0 });
+    const contact = await add('child_contacts', { child_id: c.id, full_name: parent, relationship: 'Parent', phone: `0700 000 2${String(i).padStart(2, '0')}`, is_guardian: true, is_emergency: true, collection: 'allowed', id_seen: true });
+    await add('child_contacts', { child_id: c.id, full_name: `Aunt ${last}`, relationship: 'Aunt', phone: `0700 000 3${String(i).padStart(2, '0')}`, collection: 'allowed' });
+    if (extra.blocked) await add('child_contacts', { child_id: c.id, full_name: extra.blocked, relationship: 'Uncle', phone: '0700 000 999', collection: 'blocked' });
+    if (extra.allergy) { const [allergen, severity, reaction, emergency_action] = extra.allergy; await add('child_allergies', { child_id: c.id, allergen, severity, reaction, emergency_action }); }
+    await as('mgr', { op: 'update', table: 'children', id: c.id, row: { status: 'enrolled' } });
+    if (extra.sick) await as('staff', { op: 'rpc', name: 'record_absence', args: { p_child: c.id, p_day: yesterday, p_reason: 'illness', p_symptom: 'rash', p_return_check: true } });
+    kids.push({ ...c, parent, contact });
+  }
+  for (const c of kids.slice(0, 7)) await as('staff', { op: 'rpc', name: 'sign_in', args: { p_child: c.id, p_brought_by: c.parent, p_mood: 'happy' } });
+  const log = (list, kind, details, note) => as('staff', { op: 'rpc', name: 'log_entries', args: { p_children: list.map((c) => c.id), p_kind: kind, p_details: details, p_note: note } });
+  await log(kids.slice(1, 6), 'meal', { meal: 'breakfast', ate: 'most', served: 'Millet porridge', allergy_checked: true });
+  await log([kids[0]], 'nap', {});
+  await log([kids[1]], 'nappy', { state: 'wet' });
+  await log([kids[5]], 'activity', {}, 'Built a six-block tower alone and counted the blocks.');
+  await as('staff', { op: 'rpc', name: 'sign_out', args: { p_child: kids[6].id, p_contact: kids[6].contact.id, p_identity_checked: true } });
+  await as('staff', { op: 'rpc', name: 'report_incident', args: { p_centre: A, p_child: kids[3].id, p_occurred_at: new Date().toISOString(), p_type: 'injury', p_severity: 2, p_location: 'Play yard', p_description: 'Tripped on the step and grazed the left knee.', p_action: 'Cleaned the graze and applied a plaster.' } });
+  const med = (args) => as('mgr', { op: 'rpc', name: 'add_medication', args: { p_starts: day, p_ends: day, p_signed_on: day, p_form_seen: true, ...args } });
+  await med({ p_child: kids[4].id, p_permission_contact: kids[4].contact.id, p_name: 'Sample antibiotic', p_dose: '5 ml', p_route: 'mouth', p_reason: 'Ear infection', p_times: ['12:00', '16:00'], p_min_hours: 3, p_storage: 'Office fridge', p_instructions: 'With food.' });
+  await med({ p_child: kids[5].id, p_permission_contact: kids[5].contact.id, p_name: 'Sample inhaler', p_dose: '2 puffs', p_route: 'inhaler', p_reason: 'Asthma', p_when_needed: 'Wheezing or trouble breathing', p_min_hours: 4, p_max_per_day: 3, p_storage: 'Room first-aid shelf' });
+  // Parents: two logins, messages, an update, a milestone and a notice.
+  for (const [i, email] of [[0, 'joy@demo.test'], [5, 'sarah@demo.test']]) {
+    users[email] = (await one('insert into auth.users(email,email_confirmed_at) values ($1,now()) returning id', [email])).id;
+    await as('mgr', { op: 'update', table: 'child_contacts', id: kids[i].contact.id, row: { email, app_access: true, sees_fees: true } });
+  }
+  const say = (u, name, args) => as(u, { op: 'rpc', name, args });
+  await say('sarah@demo.test', 'parent_send', { p_child: kids[5].id, p_body: 'Good morning. Femi slept badly last night, so he may be tired today.' });
+  await say('staff', 'send_update', { p_child: kids[1].id, p_moment: 'Baraka laughed every time the ball rolled back to him.' });
+  await say('staff', 'record_milestone', { p_child: kids[5].id, p_area: 'thinking', p_skill: 'Counts to six', p_status: 'achieved', p_evidence: 'Counted the blocks in his tower without help.' });
+  await say('mgr', 'send_notice', { p_centre: A, p_title: 'Closed on 1 January', p_body: 'We are closed on New Year\'s Day and open again on 2 January.' });
+
+  // Staff and operations.
+  const { rows: team } = await pg.query('select id, role, user_id from members where centre_id = $1 order by role', [A]);
+  const teacher = team.find((p) => p.role === 'staff').id, manager = team.find((p) => p.role === 'manager').id, dow = new Date(day + 'T00:00Z').getUTCDay() || 7, plus = (n) => new Date(Date.parse(day) + n * 864e5).toISOString().slice(0, 10), monday = plus(1 - dow);
+  for (let i = dow - 1; i < 5; i++) for (const [who, a, b] of [[teacher, '07:30', '15:30'], [manager, '09:30', '17:30']]) await say('mgr', 'save_shift', { p_centre: A, p_member: who, p_day: plus(i + 1 - dow), p_starts: a, p_ends: b });
+  if (dow <= 5) await say('mgr', 'publish_rota', { p_centre: A, p_week: monday });
+  await say('staff', 'clock_in', { p_centre: A, p_room: rooms[1] });
+  await say('staff', 'request_leave', { p_centre: A, p_kind: 'annual', p_from: plus(30), p_to: plus(32), p_note: 'Family wedding' });
+  await say('mgr', 'add_standard_tasks', { p_centre: A });
+  for (const [name, unit, minimum, n, supplier] of [['Nappies, size 4', 'packs', 6, 4, 'Sample Supplies'], ['Wipes', 'packs', 10, 24, 'Sample Supplies'], ['Hand soap', 'bottles', 4, 9, null], ['Rice', 'kg', 20, 55, 'Sample Market']]) {
+    const item = await add('stock_items', { centre_id: A, name, unit, minimum, supplier });
+    await say('mgr', 'move_stock', { p_item: item.id, p_kind: 'count', p_quantity: n, p_note: 'First count' });
+  }
+  for (let wk = 1; wk <= 4; wk++) for (let d = 1; d <= 7; d++) for (const [meal, dish, contains] of [['breakfast', d % 2 ? 'Millet porridge' : 'Bread and egg', d % 2 ? 'milk' : 'wheat, egg'], ['morning_snack', 'Banana', null], ['lunch', d % 2 ? 'Rice and groundnut stew' : 'Matooke and beans', d % 2 ? 'peanut' : null], ['afternoon_snack', 'Fruit and yoghurt', 'milk']])
+    await say('mgr', 'set_menu', { p_centre: A, p_week: wk, p_weekday: d, p_meal: meal, p_dish: dish, p_contains: contains });
+  await say('staff', 'record_kitchen_check', { p_centre: A, p_kind: 'fridge', p_ok: true, p_reading: '4' });
+  await say('mgr', 'record_drill', { p_centre: A, p_kind: 'fire', p_day: plus(-12), p_minutes: 3.5, p_everyone: true });
+  await say('mgr', 'request_expense', { p_centre: A, p_category: 'materials', p_description: 'Nappies, 10 packs', p_estimate: 350000 });
+
+  for (const [title, days, who] of [['Operating licence', 200], ['Fire safety certificate', 12], ['Insurance', 48], ['First aid', 300, teacher], ['Background check', -3, teacher]]) await add('compliance_items', { centre_id: A, title, expires_on: plus(days), member_id: who || null });
+  await say('owner', 'set_budget', { p_centre: A, p_month: day, p_amounts: { income: 6000000, salaries: 2500000, food: 700000, materials: 300000 } });
+
+  // Money: invented prices, a fortnight of past days, one overdue invoice and one payment.
+  const rpc = (u, name, args) => as(u, { op: 'rpc', name, args });
+  const back = (n) => new Date(Date.parse(day) - n * 864e5).toISOString().slice(0, 10);
+  await rpc('owner', 'set_rate_card', { p_centre: A, p_from: '2026-01-01', p_card: { hourly_rate: 8000, half_day_price: 25000, half_day_hours: 5, full_day_price: 40000, full_day_hours: 10, monthly_price: 700000, registration_fee: 100000, sibling_discount: 10, grace_minutes: 10, round_minutes: 30, late_grace_minutes: 10, late_fee: 5000, late_every_minutes: 15, due_days: 7, pay_to: 'Sample mobile money number, name Pikadon Demo' } });
+  for (const [i, c] of kids.slice(0, 9).entries()) await rpc('mgr', 'set_plan', { p_child: c.id, p_plan: ['full_day', 'full_day', 'hourly', 'half_day', 'monthly'][i % 5], p_from: back(30) });
+  const visits = async (from, to) => { for (let n = from; n >= to; n--) for (const [i, c] of kids.slice(0, 9).entries()) await pg.query(`insert into attendance(centre_id,child_id,day,signed_in_at,signed_in_by,brought_by,signed_out_at,signed_out_by,collected_by_name)
+    select $1,$2,$3::text::date,($3::text||' 07:40')::timestamp at time zone 'Africa/Kampala',m.id,$4,($3::text||' '||$5::text)::timestamp at time zone 'Africa/Kampala',m.id,$4 from members m where m.user_id=$6`, [A, c.id, back(n), c.parent, ['16:50', '12:30', '11:10', '12:40', '17:20'][(i + n) % 5], users.staff]); };
+  await visits(28, 24);
+  await rpc('mgr', 'issue_invoices', { p_centre: A, p_cycle: 'monthly', p_up_to: back(24) });
+  await pg.query('update invoices set issued_on = $1, due_on = $2', [back(23), back(16)]);
+  const { rows: old } = await pg.query('select family_id, total from invoices order by number');
+  for (const [i, x] of old.entries()) if (i > 1) await rpc('mgr', 'record_payment', { p_family: x.family_id, p_amount: x.total, p_method: i % 2 ? 'mobile_money' : 'cash', p_reference: i % 2 ? 'SAMPLE' + i : null });
+  await visits(4, 1);
+  await add('children', { centre_id: A, first_name: 'Kato', last_name: 'Enquiry', date_of_birth: '2024-06-14', source: 'Referral' });
+  await add('children', { centre_id: A, first_name: 'Lena', last_name: 'Waiting', date_of_birth: '2025-06-14', status: 'waitlist' });
+}

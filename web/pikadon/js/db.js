@@ -3,7 +3,9 @@
 import { SUPABASE_URL, SUPABASE_ANON_KEY, NIA_URL } from '../config.js';
 
 const LOCAL = ['localhost', '127.0.0.1'].includes(location.hostname);
-export const mode = SUPABASE_URL ? 'live' : LOCAL ? 'demo' : 'unconfigured';
+// Set by the public preview page, which runs sample data inside the visitor's browser.
+const PREVIEW = globalThis.PIKADON_PREVIEW;
+export const mode = PREVIEW ? 'demo' : SUPABASE_URL ? 'live' : LOCAL ? 'demo' : 'unconfigured';
 const PAGE = 1000;
 
 function clean(error) {
@@ -67,7 +69,10 @@ function liveDb() {
 function demoDb() {
   const KEY = 'pikadon.demo.user';
   let notify = () => {};
+  // The preview starts afresh on every visit, so its sign-in is kept in memory only.
+  const memo = {}, store = PREVIEW ? { getItem: (k) => memo[k] || null, setItem: (k, v) => { memo[k] = v; }, removeItem: (k) => { delete memo[k]; } } : sessionStorage;
   const call = async (body) => {
+    if (PREVIEW) try { return await PREVIEW.call(body); } catch (e) { throw clean(e); }
     let res;
     try {
       res = await fetch('/__demo', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
@@ -77,8 +82,8 @@ function demoDb() {
     if (out.error) throw clean(out.error);
     return out.data;
   };
-  const as = (req) => call({ ...req, user: sessionStorage.getItem(KEY) });
-  const user = () => { const id = sessionStorage.getItem(KEY); return id ? { id } : null; };
+  const as = (req) => call({ ...req, user: store.getItem(KEY) });
+  const user = () => { const id = store.getItem(KEY); return id ? { id } : null; };
   return {
     select: (table, opts = {}) => as({ op: 'select', table, ...opts }),
     insert: (table, row) => as({ op: 'insert', table, row }),
@@ -93,8 +98,8 @@ function demoDb() {
     auth: {
       onChange: (fn) => { notify = fn; queueMicrotask(() => fn('INITIAL_SESSION', user())); },
       demoUsers: () => call({ op: 'users' }),
-      demoSignIn: (id) => { sessionStorage.setItem(KEY, id); notify('SIGNED_IN', user()); },
-      signOut: async () => { sessionStorage.removeItem(KEY); notify('SIGNED_OUT', null); },
+      demoSignIn: (id) => { store.setItem(KEY, id); notify('SIGNED_IN', user()); },
+      signOut: async () => { store.removeItem(KEY); notify('SIGNED_OUT', null); },
     },
   };
 }

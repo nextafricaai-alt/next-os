@@ -43,8 +43,8 @@ function DemoLogin() {
   const [users, setUsers] = useState([]);
   const [error, setError] = useState('');
   useEffect(() => { db.auth.demoUsers().then(setUsers, (e) => setError(e.message)); }, []);
-  return html`<${Frame}><h1>Demo sign-in</h1><p class="muted">Sample data on this computer only. Choose who to be.</p>${error && html`<${Notice} tone="bad">${error}<//>`}
-    <div class="userlist">${users.map((u) => html`<button key=${u.id} onClick=${() => db.auth.demoSignIn(u.id)}><${Face} name=${u.full_name} /><span>${u.full_name}<small>${u.role}${u.centre ? ', ' + u.centre : ', all centres'}</small></span></button>`)}</div><//>`;
+  return html`<${Frame}><h1>Demo sign-in</h1><p class="muted">${globalThis.PIKADON_PREVIEW ? 'A preview with invented people. Choose who to be. What you change is not saved: refreshing the page starts again.' : 'Sample data on this computer only. Choose who to be.'}</p>${error && html`<${Notice} tone="bad">${error}<//>`}
+    ${!users.length && !error && html`<p role="status">Getting the sample centre ready. This can take a minute the first time.</p>`}<div class="userlist">${users.map((u) => html`<button key=${u.id} onClick=${() => db.auth.demoSignIn(u.id)}><${Face} name=${u.full_name} /><span>${u.full_name}<small>${u.role}${u.centre ? ', ' + u.centre : ', all centres'}</small></span></button>`)}</div><//>`;
 }
 
 export const Unconfigured = () => html`<${Frame}><h1>Not set up yet</h1><p>Pikadon has not been connected to its database.</p><//>`;

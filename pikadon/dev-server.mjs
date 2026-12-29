@@ -5,6 +5,7 @@ import path from 'node:path';
 import { createReadStream, statSync, mkdirSync, rmSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { openDb, runAs } from './local-db.mjs';
+import { demoUsers } from './engine.mjs';
 import { seed } from './sample-data.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -26,9 +27,7 @@ async function api(req, res) {
   try {
     const r = JSON.parse(body);
     out = { data: r.op === 'users'
-      ? (await pg.query(`select m.user_id as id, m.full_name, initcap(m.role) as role, c.name as centre from members m left join centres c on c.id = m.centre_id
-           where m.user_id is not null and m.active order by array_position(array['owner','manager','staff'], m.role), m.full_name`)).rows.concat((await pg.query(`select distinct on (u.id) u.id, k.full_name, 'Parent' as role, c.first_name as centre
-           from child_contacts k join auth.users u on lower(u.email) = lower(k.email) join children c on c.id = k.child_id where k.app_access`)).rows)
+      ? await demoUsers(pg)
       : await runAs(pg, r.user, r) };
   } catch (e) { out = { error: e.message }; }
   res.writeHead(200, { 'Content-Type': 'application/json' });
