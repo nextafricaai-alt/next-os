@@ -2,6 +2,8 @@
 import { useState, useMemo } from '../../vendor/preact-htm.js';
 import { html, App, Panel, Loaded, useLoad, Tabs, Badge, Empty, Notice, Phone, dayIn, timeIn, showDay, showAt, addDays } from '../ui.js';
 import { db, mode } from '../db.js';
+import { Logo, Dots, Face } from '../brand.js';
+import { SITE_URL } from '../../config.js';
 import { KINDS, entryText } from '../day.js';
 import { Thread, Photo, AREAS, LEVELS } from './parents.js';
 import { cash, InvoicePaper, ReceiptPaper, PayState } from './money.js';
@@ -12,16 +14,16 @@ export function Family({ first, onSignOut, onBack }) {
   const home = useLoad(() => db.rpc('parent_home'), []);
   const h = home.data || first, kid = h.children.find((c) => c.id === pick) || h.children[0];
   const ctx = useMemo(() => ({ toast: setMessage }), []);
-  if (!kid) return html`<div class="login"><div class="panel"><h1>No access</h1><p>The centre has switched off your access. Please call them.</p><button onClick=${onSignOut}>Sign out</button></div></div>`;
+  if (!kid) return html`<div class="login"><div class="sheet"><h1>No access</h1><p>The centre has switched off your access. Please call them.</p><button onClick=${onSignOut}>Sign out</button></div></div>`;
   const tabs = [['day', 'Day'], ['messages', 'Messages', kid.unread || undefined], ['photos', 'Photos'], ['milestones', 'Milestones'], ...(kid.fees ? [['money', 'Invoices']] : [])];
   const now = tabs.some(([k]) => k === tab) ? tab : 'day', View = { day: Day, messages: Talk, photos: Pictures, milestones: Steps, money: Bills }[now];
   return html`<${App.Provider} value=${ctx}>${mode === 'demo' && html`<div class="demo">Demo with sample data. Nothing here is a real child.</div>`}
-    <div class="top"><div class="brand slim"><img src="icon.svg" alt="" />Pikadon</div><div class="actions">${onBack && html`<button class="link" onClick=${onBack}>Staff view</button>`}<button class="link" onClick=${onSignOut}>Sign out</button></div></div>
+    <div class="top"><${Logo} slim /><div class="actions">${onBack && html`<button class="link" onClick=${onBack}>Staff view</button>`}<button class="link" onClick=${onSignOut}>Sign out</button></div></div>
     <main class="family">${home.error && html`<${Notice} tone="warn">This page may be out of date. ${home.error.message}<//>`}
       ${h.children.length > 1 && html`<${Tabs} label="Child" value=${kid.id} onChange=${setPick} items=${h.children.map((c) => [c.id, c.name])} />`}
-      <header class="page-head"><div><h1>${kid.name}</h1><p class="muted">${[kid.room, kid.centre.name].filter(Boolean).join(', ')} <${Phone} n=${kid.centre.phone} /></p></div></header>
+      <header class="page-head hero"><${Dots} /><${Face} name=${kid.name} big /><div class="grow"><h1>${kid.name}</h1><p class="muted">${[kid.room, kid.centre.name].filter(Boolean).join(', ')} <${Phone} n=${kid.centre.phone} /></p></div></header>
       ${h.notices.map((n) => html`<${Notice} key=${n.id}><b>${n.title}</b><br /><span class="pre">${n.body}</span><br /><small>${n.centre}, ${showAt(kid.centre.timezone, n.sent_at)}</small><//>`)}
-      <${Tabs} label="Section" value=${now} onChange=${setTab} items=${tabs} /><${View} key=${kid.id + now} kid=${kid} tz=${kid.centre.timezone} onRead=${() => kid.unread && home.reload()} /></main>
+      <${Tabs} label="Section" value=${now} onChange=${setTab} items=${tabs} /><${View} key=${kid.id + now} kid=${kid} tz=${kid.centre.timezone} onRead=${() => kid.unread && home.reload()} />${SITE_URL && html`<p class="muted"><a href=${SITE_URL}>Pikadon website</a></p>`}</main>
     ${message && html`<div class="toast" role="status">${message}</div>`}<//>`;
 }
 

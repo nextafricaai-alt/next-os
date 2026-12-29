@@ -1,6 +1,7 @@
 import { useState } from '../../vendor/preact-htm.js';
 import { html, useApp, Page, Panel, Loaded, Tabs, Badge, Empty, Notice, Allergies, Phone, Field, FormModal, nameOf, timeIn, toIso, showDay } from '../ui.js';
 import { db } from '../db.js';
+import { Face } from '../brand.js';
 import { useDay, REASONS, reasonText } from '../day.js';
 
 const MOODS = [['happy', 'Happy'], ['settled', 'Settled'], ['upset', 'Upset']];
@@ -25,7 +26,7 @@ export function Register() {
         <select aria-label="Room" value=${room} onChange=${(e) => setRoom(e.target.value)}><option value="">All rooms</option>${rooms.map((r) => html`<option value=${r.id}>${r.name}</option>`)}</select></div>
       <${Panel} flush>${rows.length ? html`<table class="cards"><thead><tr><th>Child</th><th>Room</th><th>${tab === 'absent' ? 'Reason' : 'Times'}</th><th></th></tr></thead><tbody>
         ${rows.map((c) => html`<tr key=${c.id}>
-          <td><a class="name" href=${'#/children/' + c.id}>${nameOf(c)}</a> <${Allergies} list=${c.allergies} />
+          <td class="who"><${Face} name=${nameOf(c)} /><a class="name" href=${'#/children/' + c.id}>${nameOf(c)}</a> <${Allergies} list=${c.allergies} />
             ${c.returnCheck && html` <${Badge} tone="warn">Return check<//>`}${c.custody_note && html` <${Badge} tone="bad">Custody note<//>`}</td>
           <td>${rooms.find((r) => r.id === c.room_id)?.name || 'Closed room'}</td>
           <td>${tab === 'absent' ? reasonText(c.absence) : c.visit ? html`In ${timeIn(tz, c.visit.signed_in_at)}, ${c.visit.brought_by}${c.visit.signed_out_at ? html`<small>Out ${timeIn(tz, c.visit.signed_out_at)}, ${c.visit.collected_by_name}</small>` : ''}` : ''}</td>

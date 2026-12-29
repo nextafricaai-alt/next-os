@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from '../../vendor/preact-htm.js';
 import { html, useApp, Page, Panel, Loaded, useLoad, Tabs, Badge, Empty, Notice, Field, FormModal, nameOf, showAt, showDay, dayIn } from '../ui.js';
 import { db, selectIn } from '../db.js';
+import { Face } from '../brand.js';
 import { useDay } from '../day.js';
 import { Timeline } from './log.js';
 
@@ -22,7 +23,7 @@ function Updates() {
     const here = list.filter((c) => c.visit), of = (c) => sent.data?.find((u) => u.child_id === c.id), left = here.filter((c) => !of(c)).length;
     return html`<p class="muted lead">One short, true update for each child who came today. Aim to send by 17:30. The day's meals, naps and activities are added for you.</p>
       <${Panel} flush title=${here.length ? (left ? `${left} still to send` : 'All sent') : undefined}>${here.length ? html`<table class="cards"><thead><tr><th>Child</th><th>Parent app</th><th>Update</th><th></th></tr></thead><tbody>${here.map((c) => { const u = of(c), on = c.contacts.filter((k) => k.app_access); return html`<tr key=${c.id}>
-        <td><span class="name">${nameOf(c)}</span><small>${rooms.find((r) => r.id === c.room_id)?.name}</small></td><td>${on.length ? on.map((k) => k.full_name).join(', ') : html`<span class="muted">Nobody has access yet</span>`}</td>
+        <td class="who"><${Face} name=${nameOf(c)} /><span class="name">${nameOf(c)}</span><small>${rooms.find((r) => r.id === c.room_id)?.name}</small></td><td>${on.length ? on.map((k) => k.full_name).join(', ') : html`<span class="muted">Nobody has access yet</span>`}</td>
         <td>${u ? html`<${Badge} tone="good">Sent ${showAt(centre.timezone, u.sent_at)}<//><small>${memberName(u.sent_by)}</small>` : html`<${Badge} tone="warn">Not sent<//>`}</td><td class="right"><button class=${u ? '' : 'primary'} onClick=${() => setOpen({ c, u })}>${u ? 'Edit' : 'Write update'}</button></td></tr>`; })}</tbody></table>` : html`<${Empty}>Nobody has signed in today.<//>`}<//>
       ${open && html`<${FormModal} title=${`${nameOf(open.c)}, today`} submit="Send update" onClose=${() => { setOpen(null); sent.reload(); }} onSubmit=${async (v) => { await db.rpc('send_update', { p_child: open.c.id, p_moment: v.moment, p_note: v.note, p_tomorrow: v.tomorrow }); return 'Sent. The parent can see it now.'; }}>
         <${Field} label="Today's moment" name="moment" type="area" required value=${open.u?.moment} hint="One specific thing you saw. If the day was hard, say so plainly and kindly." /><${Field} label="Anything else" name="note" type="area" rows="2" value=${open.u?.note} /><${Field} label="For tomorrow" name="tomorrow" value=${open.u?.tomorrow} hint="For example: please bring spare clothes." />

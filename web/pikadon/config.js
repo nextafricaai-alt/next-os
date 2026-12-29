@@ -7,3 +7,6 @@ export const SUPABASE_ANON_KEY = '';
 // Optional. The NEXT server that writes Nia's summaries for owners. Leave empty to turn them off.
 // It must also be allowed under connect-src in index.html (the NEXT address already is).
 export const NIA_URL = '';
+
+// The public website. Change this when it moves to its final address. Empty hides the links to it.
+export const SITE_URL = 'https://lightseagreen-alpaca-769934.hostingersite.com/';

@@ -1,6 +1,7 @@
 import { render, useState, useEffect, useCallback, useMemo } from '../vendor/preact-htm.js';
 import { html, App, useApp, Page, Notice, dayIn, showDay } from './ui.js';
 import { db, mode } from './db.js';
+import { Logo, Icon, Face } from './brand.js';
 import { Login, NewPassword, NoAccess, Unconfigured } from './screens/login.js';
 import { Today } from './screens/today.js';
 import { Register } from './screens/register.js';
@@ -18,7 +19,7 @@ import { Family } from './screens/family.js';
 
 // key, label, managers only. The first four also sit in the phone's bottom bar; the rest are under More.
 const NAV = [['today', 'Today'], ['register', 'Register'], ['log', 'Daily log'], ['children', 'Children'], ['medicine', 'Medicine'], ['parents', 'Parents'], ['incidents', 'Incidents'], ['staff', 'Staff'], ['operations', 'Operations'], ['money', 'Money', true], ['overview', 'Overview', true], ['settings', 'Settings', true]];
-const More = () => { const { isManager } = useApp(); return html`<${Page} title="More"><nav class="morelist" aria-label="More">${NAV.slice(4).filter(([, , m]) => !m || isManager).map(([k, t]) => html`<a key=${k} href=${'#/' + k}>${t}</a>`)}</nav><//>`; };
+const More = () => { const { isManager } = useApp(); return html`<${Page} title="Menu"><nav class="morelist" aria-label="More">${NAV.slice(4).filter(([, , m]) => !m || isManager).map(([k, t]) => html`<a key=${k} href=${'#/' + k}><${Icon} name=${k} />${t}</a>`)}</nav><//>`; };
 const SCREENS = { today: Today, register: Register, log: Log, medicine: Medicine, children: Children, incidents: Incidents, money: Money, parents: Parents, staff: Staffing, operations: Operations, overview: Overview, settings: Settings, more: More };
 const CENTRE = 'pikadon.centre';
 
@@ -82,12 +83,12 @@ function Shell() {
   if (!base.me || !centre) return html`<${NoAccess} onRetry=${refresh} />`;
   const now = SCREENS[page] ? page : 'today', Screen = SCREENS[now];
   return html`<${App.Provider} value=${ctx}>
-    <div class="shell"><aside class="side"><div class="brand"><img src="icon.svg" alt="" />Pikadon</div>
-        <nav class="nav" aria-label="Main">${[...NAV.filter(([, , managers]) => !managers || ctx.isManager), ['more', 'More']].map(([k, t], i) => html`<a key=${k} class=${k === 'more' ? 'onphone' : i > 3 ? 'offphone' : ''} href=${'#/' + k} aria-current=${now === k || (k === 'more' && NAV.findIndex(([n]) => n === now) > 3) ? 'page' : undefined}>${t}</a>`)}</nav>
-        <div class="whoami"><b>${base.me.full_name}</b><p class="muted">${ROLES[base.me.role]}</p>${base.family?.children.length > 0 && html`<p><button class="link" onClick=${() => setAsParent(true)}>My children</button></p>`}<button class="link" onClick=${signOut}>Sign out</button></div></aside>
+    <div class="shell"><aside class="side"><${Logo} />
+        <nav class="nav" aria-label="Main">${[...NAV.slice(0, 2), ['more', 'Menu'], ...NAV.slice(2).filter(([, , managers]) => !managers || ctx.isManager)].map(([k, t], i) => html`<a key=${k} class=${k === 'more' ? 'onphone' : i > 4 ? 'offphone' : ''} href=${'#/' + k} aria-current=${now === k || (k === 'more' && NAV.findIndex(([n]) => n === now) > 3) ? 'page' : undefined}><${Icon} name=${k} /><span>${t}</span></a>`)}</nav>
+        <div class="whoami"><div class="id"><${Face} name=${base.me.full_name} /><div><b>${base.me.full_name}</b><p>${ROLES[base.me.role]}</p></div></div>${base.family?.children.length > 0 && html`<p><button class="link" onClick=${() => setAsParent(true)}>My children</button></p>`}<button class="link" onClick=${signOut}>Sign out</button></div></aside>
       <div>${mode === 'demo' && html`<div class="demo">Demo with sample data. Nothing here is a real child.</div>`}<div class="top">${base.centres.length > 1 ? html`<select aria-label="Centre" value=${centre.id} onChange=${(e) => { localStorage.setItem(CENTRE, e.target.value); setCentreId(e.target.value); if (id) location.hash = '#/' + now; }}>${base.centres.map((c) => html`<option value=${c.id}>${c.name}</option>`)}</select>` : html`<b>${centre.name}</b>`}
           <span class="muted today">${showDay(dayIn(centre.timezone), { weekday: 'long', day: 'numeric', month: 'long' })}</span><span class="me actions"><button class="link" onClick=${signOut}>Sign out</button></span></div>
-        <main key=${centre.id + now + (id || '')}>${error && html`<${Notice} tone="warn">${error}<//>`}${now === 'children' && id ? html`<${Child} id=${id} part=${part} />` : html`<${Screen} part=${id} />`}</main></div></div>
+        <main key=${centre.id + now + (id || '')} class=${now === 'more' ? 'menu' : ''}>${error && html`<${Notice} tone="warn">${error}<//>`}${now === 'children' && id ? html`<${Child} id=${id} part=${part} />` : html`<${Screen} part=${id} />`}</main></div></div>
     ${message && html`<div class="toast" role="status">${message}</div>`}<//>`;
 }
 

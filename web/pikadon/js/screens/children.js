@@ -1,6 +1,7 @@
 import { useState } from '../../vendor/preact-htm.js';
 import { html, useApp, Page, Panel, Loaded, useLoad, Tabs, Badge, Empty, Notice, Allergies, Phone, Field, FormModal, nameOf, age, dayIn, showDay, showAt, timeIn, addDays, DAYS, orNull } from '../ui.js';
 import { db, selectIn } from '../db.js';
+import { Face } from '../brand.js';
 import { Timeline } from './log.js';
 import { ChildMedicine } from './medicine.js';
 import { reasonText } from '../day.js';
@@ -31,7 +32,7 @@ export function Children() {
         <div class="filters"><input type="search" placeholder="Find a child or parent" aria-label="Find a child or parent" value=${find} onInput=${(e) => setFind(e.target.value)} />
           <select aria-label="Room" value=${room} onChange=${(e) => setRoom(e.target.value)}><option value="">All rooms</option>${rooms.map((r) => html`<option value=${r.id}>${r.name}</option>`)}</select></div>
         <${Panel} flush>${rows.length ? html`<table class="cards"><thead><tr><th>Name</th><th>Age</th><th>Room</th><th>Parent or guardian</th></tr></thead><tbody>
-          ${rows.map((c) => html`<tr key=${c.id}><td><a class="name" href=${'#/children/' + c.id}>${nameOf(c)}</a> <${Allergies} list=${c.allergies} /></td><td>${age(c.date_of_birth, today)}</td>
+          ${rows.map((c) => html`<tr key=${c.id}><td class="who"><${Face} name=${nameOf(c)} /><a class="name" href=${'#/children/' + c.id}>${nameOf(c)}</a> <${Allergies} list=${c.allergies} /></td><td>${age(c.date_of_birth, today)}</td>
             <td>${rooms.find((r) => r.id === c.room_id)?.name || (c.room_id ? 'Closed room' : 'No room yet')}</td><td>${c.guardian ? html`${c.guardian.full_name}<small><${Phone} n=${c.guardian.phone} /></small>` : html`<span class="muted">Not added</span>`}</td></tr>`)}</tbody></table>`
           : html`<${Empty}>${find || room ? 'No matches.' : `No children under "${STATUS[tab]}".`}<//>`}<//>`;
     }}<//>
@@ -65,7 +66,7 @@ export function Child({ id, part }) {
     const its = centres.find((x) => x.id === c.centre_id) || centre, today = dayIn(its.timezone);
     const edit = (type) => isManager && html`<button onClick=${() => setModal({ type })}>Edit</button>`;
     const blocked = contacts.filter((k) => k.collection === 'blocked');
-    return html`<${Page} title=${nameOf(c)} sub=${html`<${Badge} tone=${TONE[c.status]}>${STATUS[c.status]}<//> ${age(c.date_of_birth, today)}, ${rooms.find((r) => r.id === c.room_id)?.name || 'no room yet'}`}
+    return html`<${Page} hero face=${nameOf(c)} title=${nameOf(c)} sub=${html`<${Badge} tone=${TONE[c.status]}>${STATUS[c.status]}<//> ${age(c.date_of_birth, today)}, ${rooms.find((r) => r.id === c.room_id)?.name || 'no room yet'}`}
         actions=${isManager && html`${c.status !== 'enrolled' && html`<button class="primary" disabled=${gaps.length > 0} onClick=${() => setModal({ type: 'enrol' })}>Enrol</button>`}
           ${c.status === 'enquiry' && html`<button onClick=${() => setModal({ type: 'wait' })}>Move to waiting list</button>`}
           ${c.status !== 'left' && html`<button onClick=${() => setModal({ type: 'left' })}>${c.status === 'enrolled' ? 'Mark as left' : 'Close enquiry'}</button>`}`}>

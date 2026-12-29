@@ -43,9 +43,8 @@ export function Today() {
       ...(ops.data ? opsTodo(ops.data, now, me, isManager) : []),
       ...(money.data ? [html`<li key="money"><span><b>${money.data} ${money.data > 1 ? 'families are' : 'family is'}</b> due a payment reminder.</span><a href="#/money">Open money</a></li>`] : []),
     ];
-    return html`<${Page} title="Today" sub=${`${showDay(date, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}. Open ${centre.opens_at.slice(0, 5)} to ${centre.closes_at.slice(0, 5)}.`}
+    return html`<${Page} hero title=${`${now < '12:00' ? 'Good morning' : now < '17:00' ? 'Good afternoon' : 'Good evening'}, ${me.full_name.split(' ')[0]}`} extra=${html`<${Clock} onChange=${team.reload} />`} sub=${`${showDay(date, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}. Open ${centre.opens_at.slice(0, 5)} to ${centre.closes_at.slice(0, 5)}.`}
         actions=${html`<button class="primary" onClick=${() => { location.hash = "#/register"; }}>Sign in or out</button>`}>
-      <div class="panel"><${Clock} onChange=${team.reload} /></div>
       <div class="stats">
         <div><b>${count('in')}</b><span>In the building</span></div><div><b>${due.length}</b><span>Not arrived</span></div>
         <div><b>${count('left')}</b><span>Gone home</span></div><div><b>${count('absent')}</b><span>Absent</span></div>

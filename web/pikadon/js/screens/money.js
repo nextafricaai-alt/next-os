@@ -1,5 +1,6 @@
 import { useState } from '../../vendor/preact-htm.js';
 import { html, useApp, Page, Panel, Loaded, useLoad, Tabs, Badge, Empty, Notice, Phone, Field, Modal, FormModal, nameOf, dayIn, showDay, addDays, orNull } from '../ui.js';
+import { Logo } from '../brand.js';
 import { db, selectIn } from '../db.js';
 
 export const PLANS = { hourly: 'Hourly', half_day: 'Half day', full_day: 'Full day', monthly: 'Monthly unlimited' };
@@ -101,7 +102,7 @@ function IssueForm({ today, onClose }) {
     <p class="muted">Each family gets one invoice. Sibling discount is taken off automatically.</p><//>`;
 }
 
-const Paper = ({ title, centre, onClose, children, extra }) => html`<${Modal} title=${title} onClose=${onClose}><div class="modal-body paper"><div><h2>${centre.name}</h2><p class="muted">${[centre.address, centre.phone].filter(Boolean).join('. ')}</p></div>${children}</div>
+const Paper = ({ title, centre, onClose, children, extra }) => html`<${Modal} title=${title} onClose=${onClose}><div class="modal-body paper"><${Logo} slim /><div><h2>${centre.name}</h2><p class="muted">${[centre.address, centre.phone].filter(Boolean).join('. ')}</p></div>${children}</div>
   <div class="modal-foot">${extra}<button onClick=${onClose}>Close</button><button class="primary" onClick=${() => print()}>Print or save as PDF</button></div><//>`;
 export const InvoicePaper = ({ i, centre, onClose, extra }) => { const m = (n) => cash(centre, n); return html`<${Paper} title=${'Invoice ' + i.number} centre=${centre} onClose=${onClose} extra=${extra}>
   <dl class="facts"><dt>Invoice</dt><dd>${i.number}</dd><dt>Bill to</dt><dd>${i.bill_to}</dd><dt>Issued</dt><dd>${showDay(i.issued_on)}</dd><dt>Due</dt><dd><b>${showDay(i.due_on)}</b></dd><dt>Period</dt><dd>${showDay(i.period_from)} to ${showDay(i.period_to)}</dd></dl>

@@ -1,8 +1,10 @@
 import { useState, useEffect } from '../../vendor/preact-htm.js';
 import { html, Field, Notice } from '../ui.js';
 import { db, mode } from '../db.js';
+import { Logo, Dots, Face } from '../brand.js';
+import { SITE_URL } from '../../config.js';
 
-const Frame = ({ children }) => html`<div class="login"><div class="brand"><img src="icon.svg" alt="" />Pikadon</div><div class="panel">${children}</div></div>`;
+const Frame = ({ children }) => html`<div class="login"><div class="welcome"><${Dots} /><${Logo} /><p class="say">Every child known by name, <em>every day.</em></p><p class="sub">For Pikadon families and staff.${SITE_URL && html` <a href=${SITE_URL}>Visit our website</a>`}</p></div><div class="sheet">${children}</div></div>`;
 
 export function Login() {
   if (mode === 'demo') return html`<${DemoLogin} />`;
@@ -42,7 +44,7 @@ function DemoLogin() {
   const [error, setError] = useState('');
   useEffect(() => { db.auth.demoUsers().then(setUsers, (e) => setError(e.message)); }, []);
   return html`<${Frame}><h1>Demo sign-in</h1><p class="muted">Sample data on this computer only. Choose who to be.</p>${error && html`<${Notice} tone="bad">${error}<//>`}
-    <div class="userlist">${users.map((u) => html`<button key=${u.id} onClick=${() => db.auth.demoSignIn(u.id)}>${u.full_name}<small>${u.role}${u.centre ? ', ' + u.centre : ', all centres'}</small></button>`)}</div><//>`;
+    <div class="userlist">${users.map((u) => html`<button key=${u.id} onClick=${() => db.auth.demoSignIn(u.id)}><${Face} name=${u.full_name} /><span>${u.full_name}<small>${u.role}${u.centre ? ', ' + u.centre : ', all centres'}</small></span></button>`)}</div><//>`;
 }
 
 export const Unconfigured = () => html`<${Frame}><h1>Not set up yet</h1><p>Pikadon has not been connected to its database.</p><//>`;

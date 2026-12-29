@@ -56,6 +56,8 @@ Open http://localhost:3100 and choose a person. The data is invented and stays i
 
 Before real use, set each room's children-per-staff number to your regulator's limit.
 
+To put it on the website at `/app`, see [WEBSITE.md](WEBSITE.md).
+
 ## Good to know
 
 - Reminders open WhatsApp or SMS with the text filled in. A person presses send; Pikadon sends nothing by itself.

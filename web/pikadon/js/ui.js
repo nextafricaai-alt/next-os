@@ -1,4 +1,5 @@
 import { html, useState, useEffect, useRef, useCallback, createContext, useContext } from '../vendor/preact-htm.js';
+import { Dots, Face } from './brand.js';
 export { html };
 
 export const App = createContext(null);
@@ -61,9 +62,10 @@ export const Badge = ({ tone = '', children }) => html`<span class=${'badge ' + 
 export const Empty = ({ children }) => html`<p class="empty">${children}</p>`;
 export const Phone = ({ n }) => n ? html`<a href=${'tel:' + String(n).replace(/[^\d+]/g, '')}>${n}</a>` : null;
 
-export const Page = ({ title, sub, actions, children }) => html`
-  <header class="page-head"><div><h1>${title}</h1>${sub && html`<p class="muted">${sub}</p>`}</div>
-    ${actions && html`<div class="actions">${actions}</div>`}</header>${children}`;
+// hero: the dark header used where a page opens a section of the day.
+export const Page = ({ title, sub, actions, children, hero, face, extra }) => html`
+  <header class=${'page-head' + (hero ? ' hero' : '')}>${hero && html`<${Dots} />`}${face && html`<${Face} name=${face} big />`}<div class="grow"><h1>${title}</h1>${sub && html`<p class="muted">${sub}</p>`}</div>
+    ${actions && html`<div class="actions">${actions}</div>`}${extra}</header>${children}`;
 
 export const Panel = ({ title, actions, children, flush }) => html`
   <section class=${'panel' + (flush ? ' flush' : '')}>

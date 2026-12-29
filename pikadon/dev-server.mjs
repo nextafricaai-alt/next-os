@@ -16,7 +16,7 @@ mkdirSync(DATA, { recursive: true });
 const { pg, fresh } = await openDb(DATA);
 if (fresh) await seed(pg);
 
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.md': 'text/plain' };
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.md': 'text/plain', '.woff2': 'font/woff2' };
 const HOSTS = new Set([`localhost:${PORT}`, `127.0.0.1:${PORT}`]);
 
 async function api(req, res) {
